@@ -1,6 +1,8 @@
 package org.codehaus.gmavenplus.util;
 
 import org.apache.maven.plugin.logging.Log;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -15,6 +17,18 @@ import static org.mockito.Mockito.*;
  * @author Keegan Witt
  */
 public class ClassWranglerTest {
+
+    private ClassLoader originalContextClassLoader;
+
+    @Before
+    public void saveContextClassLoader() {
+        originalContextClassLoader = Thread.currentThread().getContextClassLoader();
+    }
+
+    @After
+    public void restoreContextClassLoader() {
+        Thread.currentThread().setContextClassLoader(originalContextClassLoader);
+    }
 
     @Test
     public void testGetGroovyJar() throws Exception {
