@@ -313,8 +313,9 @@ public class GroovyCompiler {
             return;
         }
 
+        String targetBytecode = resolveEffectiveTargetBytecode(configuration.getTargetBytecode());
         if (!configuration.isSkipBytecodeCheck()) {
-            verifyGroovyVersionSupportsTargetBytecode(configuration.getTargetBytecode());
+            verifyGroovyVersionSupportsTargetBytecode(targetBytecode);
         }
 
         // get classes we need with reflection
@@ -599,8 +600,9 @@ public class GroovyCompiler {
             return;
         }
 
+        String targetBytecode = resolveEffectiveTargetBytecode(configuration.getTargetBytecode());
         if (!configuration.isSkipBytecodeCheck()) {
-            verifyGroovyVersionSupportsTargetBytecode(configuration.getTargetBytecode());
+            verifyGroovyVersionSupportsTargetBytecode(targetBytecode);
         }
 
         if (needsLegacyStubGeneration()) {
@@ -684,7 +686,7 @@ public class GroovyCompiler {
         invokeMethod(findMethod(compilerConfigurationClass, "setVerbose", boolean.class), compilerConfiguration, configuration.isVerbose());
         invokeMethod(findMethod(compilerConfigurationClass, "setWarningLevel", int.class), compilerConfiguration, configuration.getWarningLevel());
         invokeMethod(findMethod(compilerConfigurationClass, "setTolerance", int.class), compilerConfiguration, configuration.getTolerance());
-        invokeMethod(findMethod(compilerConfigurationClass, "setTargetBytecode", String.class), compilerConfiguration, translateJavacTargetToTargetBytecode(configuration.getTargetBytecode()));
+        invokeMethod(findMethod(compilerConfigurationClass, "setTargetBytecode", String.class), compilerConfiguration, translateJavacTargetToTargetBytecode(resolveEffectiveTargetBytecode(configuration.getTargetBytecode())));
         if (configuration.getSourceEncoding() != null) {
             invokeMethod(findMethod(compilerConfigurationClass, "setSourceEncoding", String.class), compilerConfiguration, configuration.getSourceEncoding());
         }
@@ -796,7 +798,7 @@ public class GroovyCompiler {
         invokeMethod(findMethod(compilerConfigurationClass, "setVerbose", boolean.class), compilerConfiguration, configuration.isVerbose());
         invokeMethod(findMethod(compilerConfigurationClass, "setWarningLevel", int.class), compilerConfiguration, configuration.getWarningLevel());
         invokeMethod(findMethod(compilerConfigurationClass, "setTolerance", int.class), compilerConfiguration, configuration.getTolerance());
-        invokeMethod(findMethod(compilerConfigurationClass, "setTargetBytecode", String.class), compilerConfiguration, translateJavacTargetToTargetBytecode(configuration.getTargetBytecode()));
+        invokeMethod(findMethod(compilerConfigurationClass, "setTargetBytecode", String.class), compilerConfiguration, translateJavacTargetToTargetBytecode(resolveEffectiveTargetBytecode(configuration.getTargetBytecode())));
         if (configuration.isPreviewFeatures()) {
             if (isJavaSupportPreviewFeatures()) {
                 if (ClassWrangler.groovyOlderThan(classWrangler.getGroovyVersion(), GROOVY_2_5_7) || (ClassWrangler.groovyAtLeast(classWrangler.getGroovyVersion(), GROOVY_2_6_0_ALPHA1) && ClassWrangler.groovyOlderThan(classWrangler.getGroovyVersion(), GROOVY_3_0_0_BETA1))) {
@@ -852,6 +854,28 @@ public class GroovyCompiler {
         }
 
         return compilerConfiguration;
+    }
+
+    protected String resolveEffectiveTargetBytecode(String targetBytecode) {
+        if (targetBytecode != null && !targetBytecode.trim().isEmpty()) {
+            return targetBytecode;
+        }
+        return getDefaultTargetBytecode();
+    }
+
+    protected String getDefaultTargetBytecode() {
+        Version groovyVersion = classWrangler.getGroovyVersion();
+        if (ClassWrangler.groovyAtLeast(groovyVersion, GROOVY_6_0_0_ALPHA1)) {
+            return "17";
+        } else if (ClassWrangler.groovyAtLeast(groovyVersion, GROOVY_5_0_0_ALPHA1)) {
+            return "11";
+        } else if (ClassWrangler.groovyAtLeast(groovyVersion, GROOVY_2_3_3)) {
+            return "1.8";
+        } else if (ClassWrangler.groovyAtLeast(groovyVersion, GROOVY_2_1_3)) {
+            return "1.7";
+        } else {
+            return "1.5";
+        }
     }
 
     protected void verifyGroovyVersionSupportsTargetBytecode(String targetBytecode) {

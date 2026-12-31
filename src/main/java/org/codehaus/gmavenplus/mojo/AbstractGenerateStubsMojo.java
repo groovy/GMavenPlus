@@ -75,7 +75,9 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
      * Using 24 requires Groovy &gt; 4.0.24 or Groovy &gt; 5.0.0-alpha-11.
      * Using 25 requires Groovy &gt; 4.0.27 or Groovy &gt; 5.0.0-alpha-13.
      * If unset, this uses <code>maven.compiler.release</code>, then <code>maven.compiler.target</code>,
-     * then <code>1.8</code>.
+     * then a Groovy-version-appropriate default (<code>1.5</code> for Groovy &lt; 2.1.3, <code>1.7</code>
+     * for Groovy 2.1.3-2.3.2, <code>1.8</code> for Groovy 2.3.3-4.x, <code>11</code> for Groovy 5.x,
+     * and <code>17</code> for Groovy 6.x+).
      *
      * @since 1.0-beta-3
      */

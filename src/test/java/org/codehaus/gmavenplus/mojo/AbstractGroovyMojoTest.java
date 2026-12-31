@@ -89,8 +89,8 @@ public class AbstractGroovyMojoTest {
     }
 
     @Test
-    public void testDefaultTargetBytecodeIsUsedWhenTargetBytecodeAndReleaseAreUnset() {
-        assertEquals("1.8", TestGroovyMojo.resolveTargetBytecode(null, null, null));
+    public void testNullTargetBytecodeIsReturnedWhenAllPropertiesAreUnset() {
+        assertNull(TestGroovyMojo.resolveTargetBytecode(null, null, null));
     }
 
     @Test

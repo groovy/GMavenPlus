@@ -666,6 +666,38 @@ public class GroovyCompilerTest {
         }
     }
 
+    @Test
+    public void testGetDefaultTargetBytecodeByGroovyVersion() {
+        Map<String, String> expectedDefaults = new LinkedHashMap<>();
+        expectedDefaults.put("1.5.0", "1.5");
+        expectedDefaults.put("1.8.2", "1.5");
+        expectedDefaults.put("2.1.2", "1.5");
+        expectedDefaults.put("2.1.3", "1.7");
+        expectedDefaults.put("2.3.2", "1.7");
+        expectedDefaults.put("2.3.3", "1.8");
+        expectedDefaults.put("2.5.23", "1.8");
+        expectedDefaults.put("3.0.25", "1.8");
+        expectedDefaults.put("4.0.31", "1.8");
+        expectedDefaults.put("5.0.0-alpha-1", "11");
+        expectedDefaults.put("5.0.6", "11");
+        expectedDefaults.put("6.0.0-alpha-1", "17");
+        expectedDefaults.put("6.0.2", "17");
+        for (Map.Entry<String, String> entry : expectedDefaults.entrySet()) {
+            setupCompiler(entry.getKey());
+            String defaultBytecode = compiler.getDefaultTargetBytecode();
+            assertEquals("Groovy " + entry.getKey(), entry.getValue(), defaultBytecode);
+            compiler.verifyGroovyVersionSupportsTargetBytecode(defaultBytecode);
+        }
+    }
+
+    @Test
+    public void testResolveEffectiveTargetBytecode() {
+        setupCompiler("5.0.6");
+        assertEquals("11", compiler.resolveEffectiveTargetBytecode(null));
+        assertEquals("11", compiler.resolveEffectiveTargetBytecode(" "));
+        assertEquals("21", compiler.resolveEffectiveTargetBytecode("21"));
+    }
+
     protected static class TestGroovyCompiler extends GroovyCompiler {
         public TestGroovyCompiler(ClassWrangler classWrangler, Log log) {
             super(classWrangler, log);
