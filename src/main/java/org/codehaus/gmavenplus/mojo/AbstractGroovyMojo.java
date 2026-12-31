@@ -37,8 +37,6 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
      */
     protected static final String JAVA_SOURCES_PATTERN = "**" + File.separator + "*.java";
 
-    protected static final String DEFAULT_TARGET_BYTECODE = "1.8";
-
     private static final String MAVEN_COMPILER_RELEASE = "maven.compiler.release";
 
     private static final String MAVEN_COMPILER_TARGET = "maven.compiler.target";
@@ -234,7 +232,7 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
         } else if (!isBlank(compilerTarget)) {
             return GroovyCompiler.translateJavacTargetToTargetBytecode(compilerTarget);
         }
-        return DEFAULT_TARGET_BYTECODE;
+        return null;
     }
 
     protected String resolveTargetBytecode(String targetBytecode) {
