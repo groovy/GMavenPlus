@@ -20,6 +20,23 @@ updates:
           - "org.apache.maven:maven-core"
           - "org.apache.maven:maven-model"
           - "org.apache.maven:maven-plugin-api"
+    ignore:
+      - dependency-name: "org.apache.maven:maven-artifact"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      - dependency-name: "org.apache.maven:maven-core"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      - dependency-name: "org.apache.maven:maven-model"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      - dependency-name: "org.apache.maven:maven-plugin-api"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
   - package-ecosystem: github-actions
     directory: /
     schedule:
