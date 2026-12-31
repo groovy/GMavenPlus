@@ -11,7 +11,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <requiredMavenVersion>3.6.3</requiredMavenVersion>
-    <mavenVersion>3.9.16</mavenVersion>
+    <mavenVersion>3.10.3</mavenVersion>
     <jacocoPluginVersion>0.8.16</jacocoPluginVersion>
     <javadocPluginVersion>3.12.0</javadocPluginVersion>
     <shortJavaVersion>8</shortJavaVersion>
