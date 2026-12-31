@@ -1,5 +1,6 @@
 package org.codehaus.gmavenplus.mojo;
 
+import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.project.MavenProject;
@@ -90,7 +91,7 @@ public class GroovyDocMojoTest {
 
     @Test(expected = MojoExecutionException.class)
     public void testDependencyResolutionRequiredExceptionThrowsMojoExecutionException() throws Exception {
-        doThrow(mock(DependencyResolutionRequiredException.class)).when(groovyDocMojo.project).getRuntimeClasspathElements();
+        doThrow(new DependencyResolutionRequiredException(mock(Artifact.class))).when(groovyDocMojo.project).getRuntimeClasspathElements();
         groovyDocMojo.execute();
     }
 

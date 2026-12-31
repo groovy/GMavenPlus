@@ -56,6 +56,12 @@ mvn org.codehaus.gmavenplus:gmavenplus-plugin:5.1.1-SNAPSHOT:groovydoc-report
 mvn org.codehaus.gmavenplus:gmavenplus-plugin:5.1.1-SNAPSHOT:groovydocTests-report
 ```
 
+For multi-module projects, use the aggregate goals to generate unified Groovydoc at the execution root across all reactor modules:
+
+- `groovydoc-aggregate` / `groovydocTests-aggregate`: standalone aggregated Groovydoc in the root project's `target/gapidocs` / `target/testgapidocs`.
+- `groovydoc-aggregate-jar` / `groovydocTests-aggregate-jar`: aggregated Groovydoc JARs attached to the root project.
+- `groovydoc-aggregate-report` / `groovydocTests-aggregate-report`: aggregated Maven Site reports generated only at the execution root.
+
 For direct invocation, put plugin options under `build/plugins` or `build/pluginManagement`; Maven does not apply the `reporting` configuration to direct goals.
 
 ---

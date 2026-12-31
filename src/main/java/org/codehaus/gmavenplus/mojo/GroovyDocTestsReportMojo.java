@@ -67,7 +67,7 @@ public class GroovyDocTestsReportMojo extends GroovyDocTestsMojo implements Mave
 
     @Override
     public boolean canGenerateReport() {
-        return !skipGroovyDoc && !getTestFiles(testSources, testGroovyDocJavaSources).isEmpty();
+        return !skipGroovyDoc && !getGroovyDocFiles().isEmpty();
     }
 
     @Override

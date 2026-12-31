@@ -67,7 +67,7 @@ public class GroovyDocReportMojo extends GroovyDocMojo implements MavenReport {
 
     @Override
     public boolean canGenerateReport() {
-        return !skipGroovyDoc && !getFiles(sources, groovyDocJavaSources).isEmpty();
+        return !skipGroovyDoc && !getGroovyDocFiles().isEmpty();
     }
 
     @Override

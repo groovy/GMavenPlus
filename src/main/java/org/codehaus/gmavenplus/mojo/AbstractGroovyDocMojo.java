@@ -1,7 +1,9 @@
 package org.codehaus.gmavenplus.mojo;
 
 import org.apache.maven.artifact.Artifact;
+import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.project.MavenProject;
 import org.apache.maven.shared.model.fileset.FileSet;
 import org.apache.maven.shared.model.fileset.util.FileSetManager;
 import org.apache.maven.toolchain.Toolchain;
@@ -26,13 +28,16 @@ import java.net.MalformedURLException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.SortedSet;
 
 
 /**
@@ -730,6 +735,83 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
         } catch (IOException | IllegalArgumentException e) {
             getLog().warn("Unable to copy specified stylesheet (" + file.getAbsolutePath() + ").");
             return false;
+        }
+    }
+
+    protected boolean isExecutionRoot() {
+        return project != null && project.isExecutionRoot();
+    }
+
+    protected List<MavenProject> getAggregateProjects(final List<MavenProject> reactorProjects) {
+        if (reactorProjects != null && !reactorProjects.isEmpty()) {
+            return reactorProjects;
+        }
+        return project != null ? Collections.singletonList(project) : Collections.emptyList();
+    }
+
+    protected FileSet[] getAggregateFilesets(final List<MavenProject> reactorProjects, final FileSet[] fromSources, final boolean includeJavaSources) {
+        List<FileSet> aggregated = new ArrayList<>();
+        if (fromSources != null) {
+            aggregated.addAll(Arrays.asList(fromSources));
+        }
+        for (MavenProject aggregateProject : getAggregateProjects(reactorProjects)) {
+            FileSet[] projectFileSets = fromSources != null
+                    ? getFilesets(aggregateProject, new FileSet[0], includeJavaSources)
+                    : getFilesets(aggregateProject, null, includeJavaSources);
+            addExistingFileSets(aggregated, projectFileSets);
+        }
+        return aggregated.toArray(new FileSet[aggregated.size()]);
+    }
+
+    protected FileSet[] getAggregateTestFilesets(final List<MavenProject> reactorProjects, final FileSet[] fromSources, final boolean includeJavaSources) {
+        List<FileSet> aggregated = new ArrayList<>();
+        if (fromSources != null) {
+            aggregated.addAll(Arrays.asList(fromSources));
+        }
+        for (MavenProject aggregateProject : getAggregateProjects(reactorProjects)) {
+            FileSet[] projectFileSets = fromSources != null
+                    ? getTestFilesets(aggregateProject, new FileSet[0], includeJavaSources)
+                    : getTestFilesets(aggregateProject, null, includeJavaSources);
+            addExistingFileSets(aggregated, projectFileSets);
+        }
+        return aggregated.toArray(new FileSet[aggregated.size()]);
+    }
+
+    protected SortedSet<File> getAggregateFiles(final List<MavenProject> reactorProjects, final FileSet[] fromSources, final boolean includeJavaSources) {
+        return getFilesFromFilesets(getAggregateFilesets(reactorProjects, fromSources, includeJavaSources));
+    }
+
+    protected SortedSet<File> getAggregateTestFiles(final List<MavenProject> reactorProjects, final FileSet[] fromSources, final boolean includeJavaSources) {
+        return getFilesFromFilesets(getAggregateTestFilesets(reactorProjects, fromSources, includeJavaSources));
+    }
+
+    protected List<String> getAggregateRuntimeClasspathElements(final List<MavenProject> reactorProjects) throws DependencyResolutionRequiredException {
+        Set<String> classpath = new LinkedHashSet<>();
+        for (MavenProject aggregateProject : getAggregateProjects(reactorProjects)) {
+            List<String> elements = aggregateProject.getRuntimeClasspathElements();
+            if (elements != null) {
+                classpath.addAll(elements);
+            }
+        }
+        return new ArrayList<>(classpath);
+    }
+
+    protected List<String> getAggregateTestClasspathElements(final List<MavenProject> reactorProjects) throws DependencyResolutionRequiredException {
+        Set<String> classpath = new LinkedHashSet<>();
+        for (MavenProject aggregateProject : getAggregateProjects(reactorProjects)) {
+            List<String> elements = aggregateProject.getTestClasspathElements();
+            if (elements != null) {
+                classpath.addAll(elements);
+            }
+        }
+        return new ArrayList<>(classpath);
+    }
+
+    private void addExistingFileSets(final List<FileSet> target, final FileSet[] candidates) {
+        for (FileSet candidate : candidates) {
+            if (candidate.getDirectory() != null && new File(candidate.getDirectory()).isDirectory()) {
+                target.add(candidate);
+            }
         }
     }
 

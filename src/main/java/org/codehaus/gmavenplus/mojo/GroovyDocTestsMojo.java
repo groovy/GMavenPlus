@@ -10,6 +10,8 @@ import org.apache.maven.shared.model.fileset.FileSet;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
+import java.util.List;
+import java.util.SortedSet;
 
 
 /**
@@ -42,6 +44,18 @@ public class GroovyDocTestsMojo extends AbstractGroovyDocMojo {
     @Parameter(defaultValue = "true")
     protected boolean testGroovyDocJavaSources;
 
+    protected FileSet[] getGroovyDocFilesets() {
+        return getTestFilesets(testSources, testGroovyDocJavaSources);
+    }
+
+    protected SortedSet<File> getGroovyDocFiles() {
+        return getTestFiles(testSources, testGroovyDocJavaSources);
+    }
+
+    protected List<String> getGroovyDocClasspathElements() throws DependencyResolutionRequiredException {
+        return project.getTestClasspathElements();
+    }
+
     /**
      * Executes this mojo.
      *
@@ -55,7 +69,7 @@ public class GroovyDocTestsMojo extends AbstractGroovyDocMojo {
             } catch (DependencyResolutionRequiredException e) {
                 getLog().debug("Unable to log project tset classpath");
             }
-            doGroovyDocGeneration(getTestFilesets(testSources, testGroovyDocJavaSources), project.getTestClasspathElements(), testGroovyDocOutputDirectory);
+            doGroovyDocGeneration(getGroovyDocFilesets(), getGroovyDocClasspathElements(), testGroovyDocOutputDirectory);
         } catch (ClassNotFoundException e) {
             throw new MojoExecutionException("Unable to get a Groovy class from classpath (" + e.getMessage() + "). Ensure groovy-groovydoc is on your project or plugin classpath.", e);
         } catch (InvocationTargetException e) {
