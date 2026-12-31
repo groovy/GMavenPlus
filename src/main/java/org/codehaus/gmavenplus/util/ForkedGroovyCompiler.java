@@ -6,7 +6,6 @@ import org.codehaus.gmavenplus.model.GroovyCompileConfiguration;
 import org.codehaus.gmavenplus.model.GroovyDocConfiguration;
 import org.codehaus.gmavenplus.model.GroovyStubConfiguration;
 
-import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -21,9 +20,16 @@ import java.util.List;
 public class ForkedGroovyCompiler {
 
     public static void main(String[] args) {
+        int exitCode = run(args);
+        if (exitCode != 0) {
+            System.exit(exitCode);
+        }
+    }
+
+    static int run(String[] args) {
         if (args.length != 1) {
             System.err.println("Usage: java " + ForkedGroovyCompiler.class.getName() + " <configuration-file>");
-            System.exit(1);
+            return 1;
         }
 
         String configFilePath = args[0];
@@ -72,9 +78,10 @@ public class ForkedGroovyCompiler {
             } else {
                 throw new IllegalArgumentException("Unknown configuration type: " + configuration.getClass().getName());
             }
-        } catch (IOException | ClassNotFoundException | InstantiationException | IllegalAccessException | java.lang.reflect.InvocationTargetException e) {
+            return 0;
+        } catch (Exception e) {
             log.error(e);
-            System.exit(1);
+            return 1;
         }
     }
 }
