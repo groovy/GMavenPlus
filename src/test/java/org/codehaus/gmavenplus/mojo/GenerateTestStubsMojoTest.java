@@ -49,6 +49,22 @@ public class GenerateTestStubsMojoTest {
         doNothing().when(generateTestStubsMojo).doStubGeneration(anySet(), anyList(), any(File.class));
         generateTestStubsMojo.execute();
         verify(generateTestStubsMojo, times(1)).doStubGeneration(anySet(), anyList(), any(File.class));
+        verify(generateTestStubsMojo, times(1)).logGeneratedStubs(any(File.class));
+        verify(generateTestStubsMojo, times(1)).resetStubModifiedDates(anySet());
+    }
+
+    @Test
+    public void testSkipsLoggingAndResettingStubDatesWhenUpToDate() throws Exception {
+        doReturn(true).when(generateTestStubsMojo).groovyVersionSupportsAction();
+        doAnswer(invocation -> {
+            generateTestStubsMojo.stubsGenerated = false;
+            return null;
+        }).when(generateTestStubsMojo).doStubGeneration(anySet(), anyList(), any(File.class));
+        generateTestStubsMojo.execute();
+        verify(generateTestStubsMojo, times(1)).doStubGeneration(anySet(), anyList(), any(File.class));
+        verify(generateTestStubsMojo, never()).logGeneratedStubs(any(File.class));
+        verify(generateTestStubsMojo, never()).resetStubModifiedDates(anySet());
+        verify(generateTestStubsMojo.project, times(1)).addTestCompileSourceRoot(any());
     }
 
     @Test

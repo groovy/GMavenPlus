@@ -11,13 +11,17 @@ import org.apache.maven.toolchain.ToolchainManager;
 import org.codehaus.gmavenplus.model.GroovyCompileConfiguration;
 import org.codehaus.gmavenplus.util.ForkedGroovyCompiler;
 import org.codehaus.gmavenplus.util.GroovyCompiler;
+import org.codehaus.gmavenplus.util.IncrementalBuildTracker;
 
 import java.io.*;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 
@@ -182,6 +186,15 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
     protected boolean previewFeatures;
 
     /**
+     * Whether to check for changes in sources, configuration, and dependencies before compiling, skipping compilation
+     * when outputs are up to date and cleaning stale generated classes before rebuilding.
+     *
+     * @since 5.2.0
+     */
+    @Parameter(property = "maven.compiler.useIncrementalCompilation", defaultValue = "true")
+    protected boolean useIncrementalCompilation = true;
+
+    /**
      * The ToolchainManager.
      */
     @Component
@@ -202,9 +215,39 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
     @SuppressWarnings({"rawtypes"})
     protected synchronized void doCompile(final Set<File> sources, final List classpath, final File compileOutputDirectory)
             throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException, MalformedURLException {
+        IncrementalBuildTracker tracker = createIncrementalBuildTracker();
+        if (!useIncrementalCompilation) {
+            tracker.clearState();
+            tracker = null;
+        }
         if (sources == null || sources.isEmpty()) {
+            if (tracker != null) {
+                tracker.cleanPreviousOutputs(compileOutputDirectory);
+            }
             getLog().info("No sources specified for compilation. Skipping.");
             return;
+        }
+
+        String resolvedTargetBytecode = resolveTargetBytecode(targetBytecode);
+        Toolchain toolchain = toolchainManager != null ? toolchainManager.getToolchainFromBuildContext("jdk", session) : null;
+        Map<String, String> compileOptions = buildCompileOptions(resolvedTargetBytecode, toolchain);
+        Map<String, IncrementalBuildTracker.FileFingerprint> filesBeforeBuild = Collections.emptyMap();
+        if (tracker != null) {
+            String cause = tracker.detectRebuildCause(
+                    sources,
+                    classpath,
+                    compileOutputDirectory,
+                    Collections.emptySet(),
+                    true,
+                    configScript,
+                    compileOptions,
+                    getBuildStartTimeMillis());
+            if (cause == null) {
+                getLog().info("Nothing to compile - all classes are up to date.");
+                return;
+            }
+            getLog().info("Recompiling the module because of " + cause + ".");
+            filesBeforeBuild = tracker.prepareForRebuild(compileOutputDirectory);
         }
 
         GroovyCompileConfiguration configuration = new GroovyCompileConfiguration(sources, classpath, compileOutputDirectory);
@@ -220,9 +263,8 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
         configuration.setParameters(parameters);
         configuration.setPreviewFeatures(previewFeatures);
         configuration.setSourceEncoding(sourceEncoding);
-        configuration.setTargetBytecode(resolveTargetBytecode(targetBytecode));
+        configuration.setTargetBytecode(resolvedTargetBytecode);
 
-        Toolchain toolchain = toolchainManager.getToolchainFromBuildContext("jdk", session);
         if (toolchain != null) {
             getLog().info("Toolchain in gmavenplus-plugin: " + toolchain);
             performForkedCompilation(configuration, toolchain.findTool("java"));
@@ -230,6 +272,35 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
             getLog().info("Performing in-process compilation");
             performInProcessCompilation(configuration, classpath);
         }
+
+        if (tracker != null) {
+            tracker.recordRebuildSuccess(
+                    sources,
+                    classpath,
+                    compileOutputDirectory,
+                    Collections.emptySet(),
+                    filesBeforeBuild,
+                    configScript,
+                    compileOptions);
+        }
+    }
+
+    protected Map<String, String> buildCompileOptions(String resolvedTargetBytecode, Toolchain toolchain) {
+        Map<String, String> options = new LinkedHashMap<>();
+        options.put("sourceEncoding", String.valueOf(sourceEncoding));
+        options.put("targetBytecode", String.valueOf(resolvedTargetBytecode));
+        options.put("skipBytecodeCheck", Boolean.toString(skipBytecodeCheck));
+        options.put("debug", Boolean.toString(debug));
+        options.put("verbose", Boolean.toString(verbose));
+        options.put("warningLevel", Integer.toString(warningLevel));
+        options.put("tolerance", Integer.toString(tolerance));
+        options.put("invokeDynamic", Boolean.toString(invokeDynamic));
+        options.put("parallelParsing", String.valueOf(parallelParsing));
+        options.put("parameters", Boolean.toString(parameters));
+        options.put("previewFeatures", Boolean.toString(previewFeatures));
+        options.put("includeClasspath", String.valueOf(includeClasspath));
+        options.put("toolchainJava", toolchain != null ? String.valueOf(toolchain.findTool("java")) : "");
+        return options;
     }
 
     protected void performInProcessCompilation(GroovyCompileConfiguration configuration, List<?> classpath) throws MalformedURLException, ClassNotFoundException, InvocationTargetException, InstantiationException, IllegalAccessException {

@@ -1,11 +1,26 @@
 package org.codehaus.gmavenplus.mojo;
 
+import org.apache.maven.model.Build;
+import org.apache.maven.plugin.MojoExecution;
+import org.apache.maven.plugin.descriptor.MojoDescriptor;
+import org.apache.maven.plugin.descriptor.PluginDescriptor;
+import org.apache.maven.project.MavenProject;
+import org.codehaus.gmavenplus.model.GroovyCompileConfiguration;
 import org.codehaus.gmavenplus.model.internal.Version;
 import org.codehaus.gmavenplus.util.ClassWrangler;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.mockito.MockitoAnnotations;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Collections;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.doReturn;
@@ -17,6 +32,9 @@ import static org.mockito.Mockito.mock;
  * @author Keegan Witt
  */
 public class AbstractCompileMojoTest {
+    @Rule
+    public TemporaryFolder tempFolder = new TemporaryFolder();
+
     private TestMojo testMojo;
 
     @Before
@@ -35,6 +53,87 @@ public class AbstractCompileMojoTest {
     public void testGroovyVersionSupportsActionFalse() {
         testMojo = new TestMojo("1.1-rc-3");
         assertFalse(testMojo.groovyVersionSupportsAction());
+    }
+
+    @Test
+    public void testIncrementalCompilationSkipsUpToDateAndCleansStaleClassesOnRebuild() throws Exception {
+        File buildDir = tempFolder.newFolder("target");
+        File classesDir = new File(buildDir, "classes");
+        classesDir.mkdirs();
+        File sourceFile = tempFolder.newFile("Widget.groovy");
+        sourceFile.setLastModified(100_000L);
+
+        CountingCompileMojo mojo = createConfiguredCompileMojo(buildDir);
+        mojo.simulatedOutputs = new String[]{"OldName.class"};
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        assertEquals(1, mojo.compileCount);
+        assertTrue(new File(classesDir, "OldName.class").isFile());
+
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        assertEquals(1, mojo.compileCount);
+
+        sourceFile.setLastModified(200_000L);
+        mojo.simulatedOutputs = new String[]{"NewName.class"};
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        assertEquals(2, mojo.compileCount);
+        assertFalse(new File(classesDir, "OldName.class").exists());
+        assertTrue(new File(classesDir, "NewName.class").isFile());
+
+        mojo.doCompile(Collections.emptySet(), Collections.emptyList(), classesDir);
+        assertFalse(new File(classesDir, "NewName.class").exists());
+    }
+
+    @Test
+    public void testIncrementalCompilationDisabledAlwaysCompiles() throws Exception {
+        File buildDir = tempFolder.newFolder("target-no-inc");
+        File classesDir = new File(buildDir, "classes");
+        classesDir.mkdirs();
+        File sourceFile = tempFolder.newFile("Always.groovy");
+
+        CountingCompileMojo mojo = createConfiguredCompileMojo(buildDir);
+        mojo.useIncrementalCompilation = false;
+        mojo.simulatedOutputs = new String[]{"Always.class"};
+
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        assertEquals(2, mojo.compileCount);
+    }
+
+    private CountingCompileMojo createConfiguredCompileMojo(File buildDir) {
+        CountingCompileMojo mojo = new CountingCompileMojo();
+        MavenProject project = mock(MavenProject.class);
+        Build build = mock(Build.class);
+        doReturn(buildDir.getAbsolutePath()).when(build).getDirectory();
+        doReturn(build).when(project).getBuild();
+        mojo.project = project;
+
+        PluginDescriptor pluginDescriptor = new PluginDescriptor();
+        pluginDescriptor.setArtifactId("gmavenplus-plugin");
+        MojoDescriptor mojoDescriptor = new MojoDescriptor();
+        mojoDescriptor.setGoal("compile");
+        mojoDescriptor.setPluginDescriptor(pluginDescriptor);
+        mojo.pluginDescriptor = pluginDescriptor;
+        mojo.mojoExecution = new MojoExecution(mojoDescriptor, "default");
+        return mojo;
+    }
+
+    protected static class CountingCompileMojo extends TestMojo {
+        int compileCount = 0;
+        String[] simulatedOutputs = new String[0];
+
+        @Override
+        protected void performInProcessCompilation(GroovyCompileConfiguration configuration, List<?> classpath) {
+            compileCount++;
+            for (String output : simulatedOutputs) {
+                File out = new File(configuration.getCompileOutputDirectory(), output);
+                out.getParentFile().mkdirs();
+                try {
+                    Files.write(out.toPath(), "bytecode".getBytes(StandardCharsets.UTF_8));
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        }
     }
 
     protected static class TestMojo extends AbstractCompileMojo {

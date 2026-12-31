@@ -11,6 +11,8 @@ import org.apache.maven.shared.model.fileset.FileSet;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
+import java.util.Collections;
+import java.util.Set;
 
 
 /**
@@ -61,8 +63,10 @@ public class GenerateTestStubsMojo extends AbstractGenerateStubsMojo {
             }
 
             doStubGeneration(getTestFiles(testSources, false), project.getTestClasspathElements(), testStubsOutputDirectory);
-            logGeneratedStubs(testStubsOutputDirectory);
-            resetStubModifiedDates(getStubs(testStubsOutputDirectory));
+            if (stubsGenerated) {
+                logGeneratedStubs(testStubsOutputDirectory);
+                resetStubModifiedDates(getStubs(testStubsOutputDirectory));
+            }
 
             // add stubs to project source so the Maven Compiler Plugin can find them
             project.addTestCompileSourceRoot(testStubsOutputDirectory.getAbsolutePath());
@@ -79,6 +83,14 @@ public class GenerateTestStubsMojo extends AbstractGenerateStubsMojo {
         } catch (MalformedURLException e) {
             throw new MojoExecutionException("Unable to add project test dependencies to classpath.", e);
         }
+    }
+
+    @Override
+    protected Set<File> getIgnoredClasspathDirectories() {
+        if (project != null && project.getBuild() != null && project.getBuild().getTestOutputDirectory() != null) {
+            return Collections.singleton(new File(project.getBuild().getTestOutputDirectory()));
+        }
+        return Collections.emptySet();
     }
 
 }

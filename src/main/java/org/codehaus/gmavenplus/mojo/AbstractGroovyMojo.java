@@ -11,9 +11,11 @@ import org.codehaus.gmavenplus.model.IncludeClasspath;
 import org.codehaus.gmavenplus.model.internal.Version;
 import org.codehaus.gmavenplus.util.ClassWrangler;
 import org.codehaus.gmavenplus.util.GroovyCompiler;
+import org.codehaus.gmavenplus.util.IncrementalBuildTracker;
 
 import java.io.File;
 import java.net.MalformedURLException;
+import java.util.Date;
 import java.util.List;
 import java.util.Properties;
 
@@ -277,6 +279,29 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
             getLog().info("Using plugin classloader, includes GMavenPlus classpath, but not project classpath.");
             classWrangler = new ClassWrangler(emptyList(), getClass().getClassLoader(), getLog());
         }
+    }
+
+    protected IncrementalBuildTracker createIncrementalBuildTracker() {
+        File buildDirectory = project != null && project.getBuild() != null && project.getBuild().getDirectory() != null
+                ? new File(project.getBuild().getDirectory())
+                : null;
+        String pluginArtifactId = pluginDescriptor != null && pluginDescriptor.getArtifactId() != null
+                ? pluginDescriptor.getArtifactId()
+                : (mojoExecution != null && mojoExecution.getMojoDescriptor() != null && mojoExecution.getMojoDescriptor().getPluginDescriptor() != null
+                ? mojoExecution.getMojoDescriptor().getPluginDescriptor().getArtifactId()
+                : "gmavenplus-plugin");
+        String goal = mojoExecution != null && mojoExecution.getMojoDescriptor() != null
+                ? mojoExecution.getMojoDescriptor().getGoal()
+                : getClass().getSimpleName();
+        String executionId = mojoExecution != null && mojoExecution.getExecutionId() != null
+                ? mojoExecution.getExecutionId()
+                : "default";
+        return new IncrementalBuildTracker(buildDirectory, pluginArtifactId, goal, executionId, getLog());
+    }
+
+    protected Long getBuildStartTimeMillis() {
+        Date startTime = session != null ? session.getStartTime() : null;
+        return startTime != null ? startTime.getTime() : null;
     }
 
 }
