@@ -7,17 +7,19 @@ updates:
     groups:
       maven:
         patterns:
-          - "org.apache.maven:*"
-          - "org.apache.maven.plugin-tools:*"
-          - "org.apache.maven.shared:*"
+          - "org.apache.maven:maven-artifact"
+          - "org.apache.maven:maven-core"
+          - "org.apache.maven:maven-model"
+          - "org.apache.maven:maven-plugin-api"
       minor-and-patch:
         update-types:
           - minor
           - patch
         exclude-patterns:
-          - "org.apache.maven:*"
-          - "org.apache.maven.plugin-tools:*"
-          - "org.apache.maven.shared:*"
+          - "org.apache.maven:maven-artifact"
+          - "org.apache.maven:maven-core"
+          - "org.apache.maven:maven-model"
+          - "org.apache.maven:maven-plugin-api"
   - package-ecosystem: github-actions
     directory: /
     schedule:
