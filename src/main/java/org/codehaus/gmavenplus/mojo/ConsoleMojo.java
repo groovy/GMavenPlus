@@ -106,7 +106,7 @@ public class ConsoleMojo extends AbstractToolsMojo {
             // run the console
             invokeMethod(findMethod(consoleClass, "run"), console);
 
-            // TODO: for some reason instantiating AntBuilder before calling run() causes its stdout and stderr streams to not be captured by the Console
+            // AntBuilder must be created after Console.run() redirects System.out/System.err.
             bindAntBuilder(consoleClass, bindingClass, console);
 
             // open script file
@@ -186,6 +186,13 @@ public class ConsoleMojo extends AbstractToolsMojo {
     }
 
     /**
+     * Defers AntBuilder initialization until {@link #bindAntBuilder(Class, Class, Object)} runs after the console starts.
+     */
+    @Override
+    protected void initializeAnt() {
+    }
+
+    /**
      * Binds a new AntBuilder to the project properties.
      *
      * @param consoleClass the groovy.ui.Console class to use
@@ -196,16 +203,15 @@ public class ConsoleMojo extends AbstractToolsMojo {
      * @throws InvocationTargetException when a reflection invocation needed for binding an AntBuilder object cannot be completed
      */
     protected void bindAntBuilder(Class<?> consoleClass, Class<?> bindingClass, Object console) throws ClassNotFoundException, IllegalAccessException, InvocationTargetException {
-        if (properties.containsKey("ant")) {
-            Class<?> groovyShellClass = classWrangler.getClass("groovy.lang.GroovyShell");
-            Object shell = getField(findField(consoleClass, "shell", groovyShellClass), console);
-            Object binding = invokeMethod(findMethod(groovyShellClass, "getContext"), shell);
+        if (!properties.containsKey("ant")) {
             Object antBuilder = createAntBuilder();
             if (antBuilder != null) {
+                properties.put("ant", antBuilder);
                 if (bindPropertiesToSeparateVariables) {
+                    Class<?> groovyShellClass = classWrangler.getClass("groovy.lang.GroovyShell");
+                    Object shell = getField(findField(consoleClass, "shell", groovyShellClass), console);
+                    Object binding = invokeMethod(findMethod(groovyShellClass, "getContext"), shell);
                     invokeMethod(findMethod(bindingClass, "setVariable", String.class, Object.class), binding, "ant", antBuilder);
-                } else {
-                    properties.put("ant", antBuilder);
                 }
             }
         }
