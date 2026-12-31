@@ -17,6 +17,10 @@ Each directory is one user-visible Maven workflow. Keep fixtures flat so they ca
 | `execute-reactor-classpath` | Execute scripts in a reactor | Reactor classpath resolution | Cross-module script execution |
 | `groovydoc-main-and-jar` | Generate main GroovyDoc and JAR | Attached documentation artifact | Documentation test and package goal |
 | `groovydoc-test-and-test-jar` | Generate test GroovyDoc and JAR | Test documentation lifecycle | Generated test documentation |
+| `groovydoc-report-direct` | Invoke GroovyDoc report goals directly | Direct report goal invocation | Generated main/test report output |
+| `groovydoc-report-site` | Generate GroovyDoc Maven Site reports | Maven Site reporting integration | Site links and generated HTML |
+| `groovydoc-report-missing-index` | Fail when custom templates omit `index.html` | Report landing-page validation | Expected Maven failure message |
+| `groovydoc-report-multimodule` | Generate GroovyDoc reports in a reactor | Relocated multi-module site output | Module report output and links |
 | `forked-jvm-compile-and-stubs` | Fork compilation and stubs | JDK toolchain selection | Toolchain build-log check |
 | `forked-jvm-groovydoc` | Fork GroovyDoc | JDK toolchain selection | Toolchain build-log check |
 | `classpath-project-only` | Resolve Groovy from the project | `PROJECT_ONLY` | Project dependency compilation |

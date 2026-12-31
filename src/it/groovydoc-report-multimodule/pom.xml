@@ -7,10 +7,11 @@
     <version>testing</version>
     <relativePath>../pom.xml</relativePath>
   </parent>
-  <artifactId>gmavenplus-plugin-it-siteGroovydocMissingIndex</artifactId>
+  <artifactId>gmavenplus-plugin-it-groovydoc-report-multimodule</artifactId>
   <name>Groovydoc Site Test</name>
   <description>Groovydoc integration through Maven reporting.</description>
-
+  <packaging>pom</packaging>
+  <modules><module>child</module></modules>
   <dependencies>
     <dependency>
       <groupId>@groovyGroupId@</groupId>
@@ -35,7 +36,7 @@
     </plugins>
   </build>
   <reporting>
-
+    <outputDirectory>${project.build.directory}/documentation</outputDirectory>
     <excludeDefaults>true</excludeDefaults>
     <plugins>
       <plugin>
@@ -43,15 +44,13 @@
         <artifactId>gmavenplus-plugin</artifactId>
         <version>@project.version@</version>
         <configuration>
-          <defaultDocTemplates>
-            <defaultDocTemplate>org/codehaus/groovy/tools/groovydoc/gstringTemplates/topLevel/overview-summary.html</defaultDocTemplate>
-          </defaultDocTemplates>
+          <docTitle>Site API documentation</docTitle>
         </configuration>
         <reportSets>
           <reportSet>
             <reports>
               <report>groovydoc-report</report>
-
+              <report>groovydocTests-report</report>
             </reports>
           </reportSet>
         </reportSets>

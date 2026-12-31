@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <parent>
     <groupId>org.codehaus.gmavenplus</groupId>
-    <artifactId>gmavenplus-plugin-it-siteGroovydocMultiModule</artifactId>
+    <artifactId>gmavenplus-plugin-it-groovydoc-report-multimodule</artifactId>
     <version>testing</version>
   </parent>
   <artifactId>site-child</artifactId>

@@ -7,7 +7,7 @@
     <version>testing</version>
     <relativePath>../pom.xml</relativePath>
   </parent>
-  <artifactId>gmavenplus-plugin-it-siteGroovydoc</artifactId>
+  <artifactId>gmavenplus-plugin-it-groovydoc-report-site</artifactId>
   <name>Groovydoc Site Test</name>
   <description>Groovydoc integration through Maven reporting.</description>
 

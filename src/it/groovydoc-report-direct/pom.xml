@@ -7,11 +7,7 @@
     <version>testing</version>
     <relativePath>../pom.xml</relativePath>
   </parent>
-  <artifactId>gmavenplus-plugin-it-siteGroovydocMultiModule</artifactId>
-  <name>Groovydoc Site Test</name>
-  <description>Groovydoc integration through Maven reporting.</description>
-  <packaging>pom</packaging>
-  <modules><module>child</module></modules>
+  <artifactId>gmavenplus-plugin-it-groovydoc-report-direct</artifactId>
   <dependencies>
     <dependency>
       <groupId>@groovyGroupId@</groupId>
@@ -29,32 +25,12 @@
   <build>
     <plugins>
       <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-site-plugin</artifactId>
-        <version>3.21.0</version>
+        <groupId>org.codehaus.gmavenplus</groupId>
+        <artifactId>gmavenplus-plugin</artifactId>
+        <configuration>
+          <docTitle>Direct API documentation</docTitle>
+        </configuration>
       </plugin>
     </plugins>
   </build>
-  <reporting>
-    <outputDirectory>${project.build.directory}/documentation</outputDirectory>
-    <excludeDefaults>true</excludeDefaults>
-    <plugins>
-      <plugin>
-        <groupId>org.codehaus.gmavenplus</groupId>
-        <artifactId>gmavenplus-plugin</artifactId>
-        <version>@project.version@</version>
-        <configuration>
-          <docTitle>Site API documentation</docTitle>
-        </configuration>
-        <reportSets>
-          <reportSet>
-            <reports>
-              <report>groovydoc-report</report>
-              <report>groovydocTests-report</report>
-            </reports>
-          </reportSet>
-        </reportSets>
-      </plugin>
-    </plugins>
-  </reporting>
 </project>
