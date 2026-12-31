@@ -28,7 +28,7 @@
     <sourcePluginVersion>3.4.0</sourcePluginVersion>
     <!-- these are properties so that site generation and integration tests can use it -->
     <groovyGroupId>org.apache.groovy</groovyGroupId>
-    <groovyVersion>5.0.6</groovyVersion>
+    <groovyVersion>6.0.2</groovyVersion>
   </properties>
 
   <dependencies>
