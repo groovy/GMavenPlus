@@ -134,4 +134,26 @@ public class ClassWranglerTest {
         assertFalse(ClassWrangler.groovyOlderThan(v1, v0));
     }
 
+    @Test
+    public void testGetGroovyVersionPreservesCause() throws Exception {
+        ClassWrangler classWrangler = spy(new ClassWrangler(emptyList(), null, mock(Log.class)));
+        IllegalArgumentException cause = new IllegalArgumentException("Unparseable version");
+        doThrow(cause).when(classWrangler).getGroovyVersionString();
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, classWrangler::getGroovyVersion);
+        assertEquals("Unable to determine Groovy version. Is Groovy declared as a dependency?", thrown.getMessage());
+        assertSame(cause, thrown.getCause());
+    }
+
+    @Test
+    public void testGetGroovyJarPreservesCause() throws Exception {
+        ClassWrangler classWrangler = spy(new ClassWrangler(emptyList(), null, mock(Log.class)));
+        ClassNotFoundException cause = new ClassNotFoundException("groovy.lang.GroovyObject");
+        doThrow(cause).when(classWrangler).getJarPath();
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, classWrangler::getGroovyJar);
+        assertEquals("Unable to determine Groovy version. Is Groovy declared as a dependency?", thrown.getMessage());
+        assertSame(cause, thrown.getCause());
+    }
+
 }
