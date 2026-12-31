@@ -20,18 +20,14 @@
       <groupId>junit</groupId>
       <artifactId>junit</artifactId>
     </dependency>
-        <dependency>
-            <groupId>org.apache.groovy</groupId>
-            <artifactId>groovy</artifactId>
-            <version>4.0.31</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.groovy</groupId>
-            <artifactId>groovy-groovydoc</artifactId>
-            <version>4.0.31</version>
-            <scope>compile</scope>
-        </dependency>
+    <dependency>
+      <groupId>@groovyGroupId@</groupId>
+      <artifactId>groovy</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>@groovyGroupId@</groupId>
+      <artifactId>groovy-groovydoc</artifactId>
+    </dependency>
   </dependencies>
 
   <build>
