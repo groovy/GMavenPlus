@@ -130,6 +130,8 @@ public class VersionTest {
     public void testParseFromStringMinorIsNotInteger() {
         Version version = Version.parseFromString("0.a");
         assertEquals(0, version.getMinor());
+        assertEquals("a", version.getTag());
+        assertEquals("0.0.0-a", version.toString());
     }
 
     @Test(expected = IllegalArgumentException.class)
@@ -144,7 +146,21 @@ public class VersionTest {
 
     @Test
     public void testParseFromStringAndToStringWithMultiPartTag() {
-        assertEquals(5, Version.parseFromString("0-multi-part-tag").toString().split("-").length);
+        Version version = Version.parseFromString("0-multi-part-tag");
+        assertEquals("0.0.0-multi-part-tag", version.toString());
+        assertEquals("multi-part-tag", version.getTag());
+    }
+
+    @Test
+    public void testParseFromStringTwoPartVersionWithTag() {
+        assertEquals(new Version(1, 9, 0, "beta-1"), Version.parseFromString("1.9-beta-1"));
+        assertEquals("1.9.0-beta-1", Version.parseFromString("1.9-beta-1").toString());
+        assertEquals(new Version(1, 6, 0, "RC-1"), Version.parseFromString("1.6-RC-1"));
+        assertEquals("1.6.0-RC-1", Version.parseFromString("1.6-RC-1").toString());
+        assertEquals(new Version(1, 0, 0, "SNAPSHOT"), Version.parseFromString("1.0-SNAPSHOT"));
+        assertEquals("1.0.0-SNAPSHOT", Version.parseFromString("1.0-SNAPSHOT").toString());
+        assertEquals(new Version(1, 0, 0, "alpha-1"), Version.parseFromString("1-alpha-1"));
+        assertEquals("1.0.0-alpha-1", Version.parseFromString("1-alpha-1").toString());
     }
 
     @Test
