@@ -5,10 +5,19 @@ updates:
     schedule:
       interval: weekly
     groups:
+      maven:
+        patterns:
+          - "org.apache.maven:*"
+          - "org.apache.maven.plugin-tools:*"
+          - "org.apache.maven.shared:*"
       minor-and-patch:
         update-types:
           - minor
           - patch
+        exclude-patterns:
+          - "org.apache.maven:*"
+          - "org.apache.maven.plugin-tools:*"
+          - "org.apache.maven.shared:*"
   - package-ecosystem: github-actions
     directory: /
     schedule:
