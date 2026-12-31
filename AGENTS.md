@@ -14,7 +14,7 @@
 - Do not add production compile-time dependencies on Groovy APIs; Groovy is supplied by the consuming project at runtime (Groovy dependencies in `pom.xml` are `test`-scoped only).
 - Use `ClassWrangler`, the existing classloader boundaries (`IncludeClasspath`), version checks, and `ReflectionUtils` to call version-dependent Groovy APIs.
 - Keep `ForkedGroovyCompiler` and the serializable configuration models in `src/main/java/org/codehaus/gmavenplus/model` aligned when changing compilation, stub-generation, or Groovydoc options.
-- Preserve clear exception translation around reflective calls; never replace a compatibility fallback with a hard dependency on one Groovy version.
+- Preserve clear exception translation around reflective calls; unwrap `InvocationTargetException` via `AbstractGroovyMojo.unwrapInvocationTargetException` before throwing `MojoExecutionException` (or `RuntimeException`) so Maven and IDEs surface the real underlying cause, and never replace a compatibility fallback with a hard dependency on one Groovy version.
 - Preserve the Groovy coordinate split: `org.codehaus.groovy` for Groovy 2/3 and `org.apache.groovy` for Groovy 4+.
 - Changes to reflection or compatibility code need focused tests and must pass the Groovy 2.5, 3, 4, 5.0, 5.1, 6, and 7 CI matrix in `.github/workflows/ci.yaml`.
 - Treat `src/main/java/org/codehaus/gmavenplus/groovyworkarounds` as a compatibility boundary: preserve version guards and their rationale; update focused unit tests and an Invoker test when compiler behavior changes.

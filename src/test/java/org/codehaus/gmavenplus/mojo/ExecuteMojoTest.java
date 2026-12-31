@@ -7,6 +7,7 @@ import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugin.descriptor.MojoDescriptor;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.gmavenplus.model.internal.Version;
@@ -69,6 +70,41 @@ public class ExecuteMojoTest {
         FileUtils.closeQuietly(reader);
 
         assertEquals(line, actualLine);
+    }
+
+    @Test
+    public void testScriptExceptionUnwrapsInvocationTargetException() throws Exception {
+        executeMojo.scripts = new String[]{"throw new RuntimeException('This is the REAL problem')"};
+        try {
+            executeMojo.execute();
+            org.junit.Assert.fail("Expected MojoExecutionException");
+        } catch (MojoExecutionException e) {
+            assertTrue(e.getCause() instanceof RuntimeException);
+            assertEquals("This is the REAL problem", e.getCause().getMessage());
+        }
+    }
+
+    @Test
+    public void testScriptMojoExecutionExceptionIsRethrownDirectly() throws Exception {
+        executeMojo.scripts = new String[]{"throw new org.apache.maven.plugin.MojoExecutionException('Direct execution failure')"};
+        try {
+            executeMojo.execute();
+            org.junit.Assert.fail("Expected MojoExecutionException");
+        } catch (MojoExecutionException e) {
+            assertEquals("Direct execution failure", e.getMessage());
+            assertNull(e.getCause());
+        }
+    }
+
+    @Test
+    public void testScriptMojoFailureExceptionIsRethrownDirectly() throws Exception {
+        executeMojo.scripts = new String[]{"throw new org.apache.maven.plugin.MojoFailureException('Direct build failure')"};
+        try {
+            executeMojo.execute();
+            org.junit.Assert.fail("Expected MojoFailureException");
+        } catch (MojoFailureException e) {
+            assertEquals("Direct build failure", e.getMessage());
+        }
     }
 
     @Test
@@ -141,7 +177,7 @@ public class ExecuteMojoTest {
     }
 
     @Test
-    public void testExecuteRestoresContextClassLoaderOnScriptFailure() {
+    public void testExecuteRestoresContextClassLoaderOnScriptFailure() throws Exception {
         ClassLoader originalTccl = Thread.currentThread().getContextClassLoader();
         executeMojo.scripts = new String[]{"throw new RuntimeException('boom')"};
 

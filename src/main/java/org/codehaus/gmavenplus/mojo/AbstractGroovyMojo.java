@@ -16,6 +16,7 @@ import org.codehaus.gmavenplus.util.IncrementalBuildTracker;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -361,6 +362,20 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
                 classWrangler = null;
             }
         }
+    }
+
+    /**
+     * Unwraps nested {@link InvocationTargetException} wrappers to expose the underlying cause.
+     *
+     * @param e the {@link InvocationTargetException} to unwrap
+     * @return the underlying cause, or {@code e} itself if it has no cause
+     */
+    protected static Throwable unwrapInvocationTargetException(final InvocationTargetException e) {
+        Throwable cause = e;
+        while (cause instanceof InvocationTargetException && cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        return cause;
     }
 
 }

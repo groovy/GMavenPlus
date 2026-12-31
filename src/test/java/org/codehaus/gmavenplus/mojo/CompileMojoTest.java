@@ -66,10 +66,16 @@ public class CompileMojoTest {
         compileMojo.execute();
     }
 
-    @Test(expected = MojoExecutionException.class)
+    @Test
     public void testInvocationTargetExceptionThrowsMojoExecutionException() throws Exception {
-        doThrow(new InvocationTargetException(mock(Exception.class), INTENTIONAL_EXCEPTION_MESSAGE)).when(compileMojo).doCompile(anySet(), anyList(), any(File.class));
-        compileMojo.execute();
+        Exception cause = new RuntimeException(INTENTIONAL_EXCEPTION_MESSAGE);
+        doThrow(new InvocationTargetException(cause, INTENTIONAL_EXCEPTION_MESSAGE)).when(compileMojo).doCompile(anySet(), anyList(), any(File.class));
+        try {
+            compileMojo.execute();
+            Assert.fail("Expected MojoExecutionException");
+        } catch (MojoExecutionException e) {
+            Assert.assertSame(cause, e.getCause());
+        }
     }
 
     @Test(expected = MojoExecutionException.class)
