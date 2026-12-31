@@ -12,7 +12,9 @@ import java.util.ArrayList;
 import java.util.Properties;
 import org.codehaus.gmavenplus.model.internal.Version;
 
+import java.io.Closeable;
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -330,18 +332,24 @@ public class GroovyCompiler {
         // setup compile options
         Object compilerConfiguration = setupCompilerConfiguration(configuration, compilerConfigurationClass);
         Object groovyClassLoader = invokeConstructor(findConstructor(groovyClassLoaderClass, ClassLoader.class, compilerConfigurationClass), classWrangler.getClassLoader(), compilerConfiguration);
-        Object transformLoader = invokeConstructor(findConstructor(groovyClassLoaderClass, ClassLoader.class), classWrangler.getClassLoader());
+        Object transformLoader = null;
+        try {
+            transformLoader = invokeConstructor(findConstructor(groovyClassLoaderClass, ClassLoader.class), classWrangler.getClassLoader());
 
-        // add Groovy sources
-        Object compilationUnit = setupCompilationUnit(configuration.getSources(), compilerConfigurationClass, compilationUnitClass, groovyClassLoaderClass, compilerConfiguration, groovyClassLoader, transformLoader);
+            // add Groovy sources
+            Object compilationUnit = setupCompilationUnit(configuration.getSources(), compilerConfigurationClass, compilationUnitClass, groovyClassLoaderClass, compilerConfiguration, groovyClassLoader, transformLoader);
 
-        // compile the classes
-        invokeMethod(findMethod(compilationUnitClass, "compile"), compilationUnit);
+            // compile the classes
+            invokeMethod(findMethod(compilationUnitClass, "compile"), compilationUnit);
 
-        // log compiled classes
-        List<?> classes = (List<?>) invokeMethod(findMethod(compilationUnitClass, "getClasses"), compilationUnit);
-        log.info("Compiled " + classes.size() + " file" + (classes.size() != 1 ? "s" : "") + ".");
-        return true;
+            // log compiled classes
+            List<?> classes = (List<?>) invokeMethod(findMethod(compilationUnitClass, "getClasses"), compilationUnit);
+            log.info("Compiled " + classes.size() + " file" + (classes.size() != 1 ? "s" : "") + ".");
+            return true;
+        } finally {
+            closeQuietly(transformLoader);
+            closeQuietly(groovyClassLoader);
+        }
     }
 
     public void generateGroovyDoc(GroovyDocConfiguration configuration) throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException {
@@ -627,14 +635,18 @@ public class GroovyCompiler {
         // setup stub generation options
         Object compilerConfiguration = setupStubCompilerConfiguration(configuration, compilerConfigurationClass);
         Object groovyClassLoader = invokeConstructor(findConstructor(groovyClassLoaderClass, ClassLoader.class, compilerConfigurationClass), classWrangler.getClassLoader(), compilerConfiguration);
-        Object javaStubCompilationUnit = invokeConstructor(findConstructor(javaStubCompilationUnitClass, compilerConfigurationClass, groovyClassLoaderClass, File.class), compilerConfiguration, groovyClassLoader, configuration.getOutputDirectory());
+        try {
+            Object javaStubCompilationUnit = invokeConstructor(findConstructor(javaStubCompilationUnitClass, compilerConfigurationClass, groovyClassLoaderClass, File.class), compilerConfiguration, groovyClassLoader, configuration.getOutputDirectory());
 
-        // add Groovy sources
-        addGroovySources(configuration.getStubSources(), compilerConfigurationClass, javaStubCompilationUnitClass, compilerConfiguration, javaStubCompilationUnit);
+            // add Groovy sources
+            addGroovySources(configuration.getStubSources(), compilerConfigurationClass, javaStubCompilationUnitClass, compilerConfiguration, javaStubCompilationUnit);
 
-        // generate the stubs
-        invokeMethod(findMethod(javaStubCompilationUnitClass, "compile"), javaStubCompilationUnit);
-        return true;
+            // generate the stubs
+            invokeMethod(findMethod(javaStubCompilationUnitClass, "compile"), javaStubCompilationUnit);
+            return true;
+        } finally {
+            closeQuietly(groovyClassLoader);
+        }
     }
 
     // Replicates GROOVY-4711 for Groovy versions whose JavaStubCompilationUnit predates that fix.
@@ -651,42 +663,48 @@ public class GroovyCompiler {
 
         Object compilerConfiguration = setupStubCompilerConfiguration(configuration, compilerConfigurationClass);
         Object groovyClassLoader = invokeConstructor(findConstructor(groovyClassLoaderClass, ClassLoader.class, compilerConfigurationClass), classWrangler.getClassLoader(), compilerConfiguration);
-        Object transformLoader = invokeConstructor(findConstructor(groovyClassLoaderClass, ClassLoader.class), classWrangler.getClassLoader());
-        Object compilationUnit = setupCompilationUnit(configuration.getStubSources(), compilerConfigurationClass, compilationUnitClass, groovyClassLoaderClass, compilerConfiguration, groovyClassLoader, transformLoader);
+        Object transformLoader = null;
+        try {
+            transformLoader = invokeConstructor(findConstructor(groovyClassLoaderClass, ClassLoader.class), classWrangler.getClassLoader());
+            Object compilationUnit = setupCompilationUnit(configuration.getStubSources(), compilerConfigurationClass, compilationUnitClass, groovyClassLoaderClass, compilerConfiguration, groovyClassLoader, transformLoader);
 
-        int conversionPhase = (Integer) getStaticField(findField(phasesClass, "CONVERSION", int.class));
-        invokeMethod(findMethod(compilationUnitClass, "compile", int.class), compilationUnit, conversionPhase);
+            int conversionPhase = (Integer) getStaticField(findField(phasesClass, "CONVERSION", int.class));
+            invokeMethod(findMethod(compilationUnitClass, "compile", int.class), compilationUnit, conversionPhase);
 
-        String effectiveTargetBytecode = (String) invokeMethod(findMethod(compilerConfigurationClass, "getTargetBytecode"), compilerConfiguration);
-        boolean useJava5 = !"1.4".equals(effectiveTargetBytecode);
-        configuration.getOutputDirectory().mkdirs();
-        Object stubGenerator = invokeConstructor(
-                findConstructor(javaStubGeneratorClass, File.class, boolean.class, boolean.class),
-                configuration.getOutputDirectory(), false, useJava5
-        );
+            String effectiveTargetBytecode = (String) invokeMethod(findMethod(compilerConfigurationClass, "getTargetBytecode"), compilerConfiguration);
+            boolean useJava5 = !"1.4".equals(effectiveTargetBytecode);
+            configuration.getOutputDirectory().mkdirs();
+            Object stubGenerator = invokeConstructor(
+                    findConstructor(javaStubGeneratorClass, File.class, boolean.class, boolean.class),
+                    configuration.getOutputDirectory(), false, useJava5
+            );
 
-        Constructor<?> variableScopeVisitorConstructor = findConstructor(variableScopeVisitorClass, sourceUnitClass);
-        Method visitClassMethod = findMethod(variableScopeVisitorClass, "visitClass", classNodeClass);
-        Constructor<?> javaAwareResolveVisitorConstructor = findConstructor(javaAwareResolveVisitorClass, compilationUnitClass);
-        Method startResolvingMethod = findMethod(javaAwareResolveVisitorClass, "startResolving", classNodeClass, sourceUnitClass);
-        Method generateClassMethod = findMethod(javaStubGeneratorClass, "generateClass", classNodeClass);
+            Constructor<?> variableScopeVisitorConstructor = findConstructor(variableScopeVisitorClass, sourceUnitClass);
+            Method visitClassMethod = findMethod(variableScopeVisitorClass, "visitClass", classNodeClass);
+            Constructor<?> javaAwareResolveVisitorConstructor = findConstructor(javaAwareResolveVisitorClass, compilationUnitClass);
+            Method startResolvingMethod = findMethod(javaAwareResolveVisitorClass, "startResolving", classNodeClass, sourceUnitClass);
+            Method generateClassMethod = findMethod(javaStubGeneratorClass, "generateClass", classNodeClass);
 
-        Object compileUnit = invokeMethod(findMethod(compilationUnitClass, "getAST"), compilationUnit);
-        List<?> modules = (List<?>) invokeMethod(findMethod(compileUnit.getClass(), "getModules"), compileUnit);
-        List<Object> allClasses = new ArrayList<>();
-        for (Object module : modules) {
-            Object sourceUnit = invokeMethod(findMethod(module.getClass(), "getContext"), module);
-            List<?> classes = (List<?>) invokeMethod(findMethod(module.getClass(), "getClasses"), module);
-            for (Object classNode : classes) {
-                Object scopeVisitor = invokeConstructor(variableScopeVisitorConstructor, sourceUnit);
-                invokeMethod(visitClassMethod, scopeVisitor, classNode);
-                Object resolveVisitor = invokeConstructor(javaAwareResolveVisitorConstructor, compilationUnit);
-                invokeMethod(startResolvingMethod, resolveVisitor, classNode, sourceUnit);
-                allClasses.add(classNode);
+            Object compileUnit = invokeMethod(findMethod(compilationUnitClass, "getAST"), compilationUnit);
+            List<?> modules = (List<?>) invokeMethod(findMethod(compileUnit.getClass(), "getModules"), compileUnit);
+            List<Object> allClasses = new ArrayList<>();
+            for (Object module : modules) {
+                Object sourceUnit = invokeMethod(findMethod(module.getClass(), "getContext"), module);
+                List<?> classes = (List<?>) invokeMethod(findMethod(module.getClass(), "getClasses"), module);
+                for (Object classNode : classes) {
+                    Object scopeVisitor = invokeConstructor(variableScopeVisitorConstructor, sourceUnit);
+                    invokeMethod(visitClassMethod, scopeVisitor, classNode);
+                    Object resolveVisitor = invokeConstructor(javaAwareResolveVisitorConstructor, compilationUnit);
+                    invokeMethod(startResolvingMethod, resolveVisitor, classNode, sourceUnit);
+                    allClasses.add(classNode);
+                }
             }
-        }
-        for (Object classNode : allClasses) {
-            invokeMethod(generateClassMethod, stubGenerator, classNode);
+            for (Object classNode : allClasses) {
+                invokeMethod(generateClassMethod, stubGenerator, classNode);
+            }
+        } finally {
+            closeQuietly(transformLoader);
+            closeQuietly(groovyClassLoader);
         }
     }
 
@@ -1006,6 +1024,16 @@ public class GroovyCompiler {
 
     protected String getJavaVersionString() {
         return System.getProperty("java.version");
+    }
+
+    private void closeQuietly(final Object resource) {
+        if (resource instanceof Closeable) {
+            try {
+                ((Closeable) resource).close();
+            } catch (IOException e) {
+                log.warn("Unable to close classloader.", e);
+            }
+        }
     }
 
 }

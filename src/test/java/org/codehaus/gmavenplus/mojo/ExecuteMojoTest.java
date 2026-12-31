@@ -1,6 +1,12 @@
 package org.codehaus.gmavenplus.mojo;
 
+import org.apache.maven.execution.DefaultMavenExecutionRequest;
+import org.apache.maven.execution.ExecutionEvent;
+import org.apache.maven.execution.ExecutionListener;
+import org.apache.maven.execution.MavenExecutionRequest;
+import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.MojoExecution;
+import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.descriptor.MojoDescriptor;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.gmavenplus.model.internal.Version;
@@ -18,9 +24,12 @@ import java.io.FileReader;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 
 /**
@@ -116,6 +125,55 @@ public class ExecuteMojoTest {
         executeMojo.classWrangler = mock(ClassWrangler.class);
         doReturn(Version.parseFromString("1.0")).when(executeMojo.classWrangler).getGroovyVersion();
         assertFalse(executeMojo.groovyVersionSupportsAction());
+    }
+
+    @Test
+    public void testExecuteRestoresContextClassLoaderAndClosesClassWrangler() throws Exception {
+        ClassLoader originalTccl = Thread.currentThread().getContextClassLoader();
+        executeMojo.scripts = new String[]{"1 + 1"};
+
+        executeMojo.execute();
+
+        assertSame(originalTccl, Thread.currentThread().getContextClassLoader());
+        assertNull(executeMojo.classWrangler);
+    }
+
+    @Test
+    public void testExecuteRestoresContextClassLoaderOnScriptFailure() {
+        ClassLoader originalTccl = Thread.currentThread().getContextClassLoader();
+        executeMojo.scripts = new String[]{"throw new RuntimeException('boom')"};
+
+        try {
+            executeMojo.execute();
+            org.junit.Assert.fail("Expected MojoExecutionException");
+        } catch (MojoExecutionException expected) {
+            assertSame(originalTccl, Thread.currentThread().getContextClassLoader());
+            assertNull(executeMojo.classWrangler);
+        }
+    }
+
+    @Test
+    public void testExecuteDefersClosingUntilSessionEndWhenSessionPresent() throws Exception {
+        ClassLoader originalTccl = Thread.currentThread().getContextClassLoader();
+        MavenExecutionRequest request = new DefaultMavenExecutionRequest();
+        ExecutionListener delegate = mock(ExecutionListener.class);
+        request.setExecutionListener(delegate);
+        MavenSession session = mock(MavenSession.class);
+        doReturn(request).when(session).getRequest();
+        executeMojo.session = session;
+        executeMojo.scripts = new String[]{"1 + 1"};
+
+        executeMojo.execute();
+
+        assertSame(originalTccl, Thread.currentThread().getContextClassLoader());
+        assertNull(executeMojo.classWrangler);
+        assertTrue(request.getExecutionListener() instanceof ExecuteMojo.SessionCleanupExecutionListener);
+
+        ExecutionEvent sessionEndEvent = mock(ExecutionEvent.class);
+        request.getExecutionListener().sessionEnded(sessionEndEvent);
+
+        verify(delegate).sessionEnded(sessionEndEvent);
+        assertSame(delegate, request.getExecutionListener());
     }
 
 }

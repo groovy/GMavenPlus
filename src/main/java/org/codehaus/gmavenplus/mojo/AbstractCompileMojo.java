@@ -310,16 +310,20 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
 
     protected boolean performInProcessCompilation(GroovyCompileConfiguration configuration, List<?> classpath) throws MalformedURLException, ClassNotFoundException, InvocationTargetException, InstantiationException, IllegalAccessException {
         setupClassWrangler(classpath, includeClasspath);
-        logPluginClasspath();
-        classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
+        try {
+            logPluginClasspath();
+            classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
 
-        if (!groovyVersionSupportsAction()) {
-            getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support compilation. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping compiling.");
-            return false;
+            if (!groovyVersionSupportsAction()) {
+                getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support compilation. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping compiling.");
+                return false;
+            }
+
+            GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
+            return compiler.compileIfSupported(configuration);
+        } finally {
+            closeClassWrangler();
         }
-
-        GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
-        return compiler.compileIfSupported(configuration);
     }
 
     protected boolean performForkedCompilation(GroovyCompileConfiguration configuration, String javaExecutable) {
