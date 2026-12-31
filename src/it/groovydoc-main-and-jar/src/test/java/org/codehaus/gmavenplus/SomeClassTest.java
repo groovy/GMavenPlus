@@ -12,32 +12,27 @@ import java.util.zip.ZipFile;
 public class SomeClassTest {
 
     @Test
-    public void testGroovyDocExists() {
-        boolean foundGroovydocDir = false;
-        ZipFile zipFile = null;
-        try {
-            zipFile = new ZipFile("target/gmavenplus-plugin-it-groovydoc-main-and-jar-testing-groovydoc.jar");
+    public void testGroovyDocExists() throws IOException {
+        boolean foundGroovyClassDoc = false;
+        boolean foundJavaClassDoc = false;
+        boolean foundExtraRootJavaClassDoc = false;
+        try (ZipFile zipFile = new ZipFile("target/gmavenplus-plugin-it-groovydoc-main-and-jar-testing-groovydoc.jar")) {
             Enumeration<? extends ZipEntry> e = zipFile.entries();
             while (e.hasMoreElements()) {
                 ZipEntry entry = e.nextElement();
                 String entryName = entry.getName();
                 if ("org/codehaus/gmavenplus/SomeClass.html".equals(entryName)) {
-                    foundGroovydocDir = true;
-                    break;
+                    foundGroovyClassDoc = true;
+                } else if ("org/codehaus/gmavenplus/JavaClass.html".equals(entryName)) {
+                    foundJavaClassDoc = true;
+                } else if ("org/codehaus/gmavenplus/ExtraSourceRootJavaClass.html".equals(entryName)) {
+                    foundExtraRootJavaClassDoc = true;
                 }
-            }
-        } catch (IOException ioe) {
-            System.err.println("Error opening zip file" + ioe);
-        } finally {
-            try {
-                if (zipFile != null) {
-                    zipFile.close();
-                }
-            } catch (IOException ioe) {
-                System.out.println("Error while closing zip file" + ioe);
             }
         }
-        Assert.assertTrue(foundGroovydocDir);
+        Assert.assertTrue("Expected Groovy class doc in JAR", foundGroovyClassDoc);
+        Assert.assertTrue("Expected Java class doc in JAR", foundJavaClassDoc);
+        Assert.assertTrue("Expected extra source root Java class doc in JAR", foundExtraRootJavaClassDoc);
     }
 
 }

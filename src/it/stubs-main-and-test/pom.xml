@@ -43,6 +43,17 @@
               <goal>compile</goal>
               <goal>generateTestStubs</goal>
             </goals>
+            <configuration>
+              <sources>
+                <source>
+                  <directory>${project.basedir}/src/main/groovy</directory>
+                  <includes>
+                    <include>**/*.groovy</include>
+                    <include>**/*.gvy</include>
+                  </includes>
+                </source>
+              </sources>
+            </configuration>
           </execution>
           <execution>
             <id>execute</id>
