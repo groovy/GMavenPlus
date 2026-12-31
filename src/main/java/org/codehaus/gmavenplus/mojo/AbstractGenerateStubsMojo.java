@@ -353,6 +353,7 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
      * side effect with the Java compiler, but still allows stubs to work with JavaDoc.
      *
      * @param stubs the files on which to reset the modified date
+     * @see IncrementalBuildTracker
      */
     protected void resetStubModifiedDates(final Set<File> stubs) {
         for (File stub : stubs) {

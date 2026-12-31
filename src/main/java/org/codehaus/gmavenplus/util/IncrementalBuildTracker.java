@@ -30,6 +30,17 @@ import java.util.TreeSet;
 import java.util.zip.CRC32;
 
 
+/**
+ * Tracks inputs, options, classpath digests, and generated outputs per Mojo execution to support
+ * module-level incremental compilation and stub generation.
+ *
+ * <p>Works as defense in depth alongside {@code AbstractGenerateStubsMojo.resetStubModifiedDates}
+ * ({@code 0L} stub timestamps, MGROOVY-187): {@code generateStubs} skips regenerating unchanged
+ * stubs (leaving existing {@code 0L} stubs intact), {@code 0L} timestamps continue to protect
+ * forked {@code generate-sources} lifecycles and {@code -Dmaven.compiler.useIncrementalCompilation=false}
+ * builds, and this tracker detects when {@code javac} recompiles stubs into the output directory
+ * during the current session so {@code gplus:compile} / {@code gplus:compileTests} overwrite them.
+ */
 public class IncrementalBuildTracker {
 
     protected static final String MAVEN_STATUS_ROOT = "maven-status";
