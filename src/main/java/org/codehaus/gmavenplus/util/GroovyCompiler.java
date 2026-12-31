@@ -308,6 +308,11 @@ public class GroovyCompiler {
             return;
         }
 
+        if (!supportsCompilation()) {
+            log.error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support compilation. The minimum version of Groovy required is " + GROOVY_1_5_0 + ". Skipping compiling.");
+            return;
+        }
+
         if (!configuration.isSkipBytecodeCheck()) {
             verifyGroovyVersionSupportsTargetBytecode(configuration.getTargetBytecode());
         }
@@ -339,6 +344,11 @@ public class GroovyCompiler {
             return;
         }
 
+        if (!supportsGroovyDoc()) {
+            log.error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support GroovyDoc. The minimum version of Groovy required is " + GROOVY_1_5_0 + ". Skipping GroovyDoc generation.");
+            return;
+        }
+
         if (usesAntPathForGroovyDoc()) {
             try {
                 classWrangler.getClass("org.apache.tools.ant.Project");
@@ -348,11 +358,6 @@ public class GroovyCompiler {
                 return;
             }
         }
-
-        // Note: minGroovyVersion check is usually done by caller (Mojo) but strict check is good.
-        // GroovyDoc supports 1.5.2+ generally (LinkArgument) or 1.6+ for properties?
-        // AbstractGroovyDocMojo checks groovyVersionSupportsAction() which uses mojo defined min version.
-        // We can skip strict min version check here and rely on feature detection or caller.
 
         // get classes we need with reflection
         Class<?> groovyDocToolClass = classWrangler.getClass(configuration.getGroovyDocToolClass() == null ? "org.codehaus.groovy.tools.groovydoc.GroovyDocTool" : configuration.getGroovyDocToolClass());
@@ -722,8 +727,16 @@ public class GroovyCompiler {
         }
     }
 
+    protected boolean supportsCompilation() {
+        return classWrangler.getGroovyVersion() != null && ClassWrangler.groovyAtLeast(classWrangler.getGroovyVersion(), GROOVY_1_5_0);
+    }
+
+    protected boolean supportsGroovyDoc() {
+        return classWrangler.getGroovyVersion() != null && ClassWrangler.groovyAtLeast(classWrangler.getGroovyVersion(), GROOVY_1_5_0);
+    }
+
     protected boolean supportsStubGeneration() {
-        return ClassWrangler.groovyAtLeast(classWrangler.getGroovyVersion(), GROOVY_1_5_0);
+        return classWrangler.getGroovyVersion() != null && ClassWrangler.groovyAtLeast(classWrangler.getGroovyVersion(), GROOVY_1_5_0);
     }
 
     protected boolean needsLegacyStubGeneration() {

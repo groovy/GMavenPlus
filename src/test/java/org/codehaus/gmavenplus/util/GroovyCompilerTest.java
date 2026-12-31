@@ -3,6 +3,7 @@ package org.codehaus.gmavenplus.util;
 import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.shared.model.fileset.FileSet;
 import org.codehaus.gmavenplus.groovyworkarounds.GroovyDocTemplateInfo;
+import org.codehaus.gmavenplus.model.GroovyCompileConfiguration;
 import org.codehaus.gmavenplus.model.GroovyDocConfiguration;
 import org.codehaus.gmavenplus.model.GroovyStubConfiguration;
 import org.codehaus.gmavenplus.model.internal.Version;
@@ -558,6 +559,39 @@ public class GroovyCompilerTest {
 
         assertEquals(sources, antTool.addedFiles);
         assertEquals(outDir.getAbsolutePath(), antTool.renderedDestDir);
+    }
+
+    @Test
+    public void testCompileSkipsWhenGroovyOlderThanMinimumVersion() throws Exception {
+        setupCompiler("1.1-rc-3");
+        File src = tempFolder.newFile("Unsupported.groovy");
+        GroovyCompileConfiguration config = new GroovyCompileConfiguration(
+                Collections.singleton(src),
+                Collections.emptyList(),
+                tempFolder.newFolder("compileOut")
+        );
+
+        compiler.compile(config);
+
+        verify(log).error(contains("doesn't support compilation"));
+        verify(classWrangler, never()).getClass("org.codehaus.groovy.control.CompilerConfiguration");
+    }
+
+    @Test
+    public void testGenerateGroovyDocSkipsWhenGroovyOlderThanMinimumVersion() throws Exception {
+        setupCompiler("1.1-rc-3");
+        FileSet fs = new FileSet();
+        fs.setDirectory(tempFolder.getRoot().getAbsolutePath());
+        GroovyDocConfiguration config = new GroovyDocConfiguration(
+                new FileSet[]{fs},
+                Collections.emptyList(),
+                tempFolder.newFolder("unsupportedDocOut")
+        );
+
+        compiler.generateGroovyDoc(config);
+
+        verify(log).error(contains("doesn't support GroovyDoc"));
+        verify(classWrangler, never()).getClass("org.codehaus.groovy.tools.groovydoc.GroovyDocTool");
     }
 
     @Test
