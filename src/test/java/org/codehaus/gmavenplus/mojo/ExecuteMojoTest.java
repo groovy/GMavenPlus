@@ -21,11 +21,13 @@ import org.mockito.MockitoAnnotations;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.io.FileWriter;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -174,6 +176,147 @@ public class ExecuteMojoTest {
 
         verify(delegate).sessionEnded(sessionEndEvent);
         assertSame(delegate, request.getExecutionListener());
+    }
+
+    @Test
+    public void testScriptClasspathDirectoryWithTransitiveSources() throws Exception {
+        File sourceRoot = tmpDir.newFolder("groovy-src");
+        File pkgDir = new File(sourceRoot, "org/example");
+        assertTrue(pkgDir.mkdirs());
+        writeFile(new File(pkgDir, "BaseHelper.groovy"),
+                "package org.example\nclass BaseHelper { static String prefix() { 'hello' } }\n");
+        writeFile(new File(pkgDir, "GreetingHelper.groovy"),
+                "package org.example\nclass GreetingHelper { static String greet(String name) { \"${BaseHelper.prefix()}, ${name}!\" } }\n");
+
+        File output = tmpDir.newFile();
+        executeMojo.sourceEncoding = "UTF-8";
+        executeMojo.scriptClasspath = new String[]{sourceRoot.getCanonicalPath()};
+        executeMojo.scripts = new String[]{
+                "import org.example.GreetingHelper\n"
+                        + "new File('" + output.getAbsolutePath().replace("\\", "/") + "').text = GreetingHelper.greet('world')"
+        };
+
+        executeMojo.execute();
+
+        assertEquals("hello, world!", readFirstLine(output));
+    }
+
+    @Test
+    public void testScriptClasspathFileAndDirectoryOrderIndependent() throws Exception {
+        File sourceRoot = tmpDir.newFolder("dir-src");
+        File pkgDir = new File(sourceRoot, "org/example");
+        assertTrue(pkgDir.mkdirs());
+        writeFile(new File(pkgDir, "DirHelper.groovy"),
+                "package org.example\nclass DirHelper { static String value() { 'from-dir' } }\n");
+
+        File standaloneFile = tmpDir.newFile("StandaloneHelper.groovy");
+        writeFile(standaloneFile,
+                "package org.other\nimport org.example.DirHelper\n"
+                        + "class StandaloneHelper { static String combined() { DirHelper.value() + '+from-file' } }\n");
+
+        File output = tmpDir.newFile();
+        executeMojo.sourceEncoding = "UTF-8";
+        executeMojo.scriptClasspath = new String[]{
+                standaloneFile.getCanonicalPath(),
+                sourceRoot.getCanonicalPath()
+        };
+        executeMojo.scripts = new String[]{
+                "import org.other.StandaloneHelper\n"
+                        + "new File('" + output.getAbsolutePath().replace("\\", "/") + "').text = StandaloneHelper.combined()"
+        };
+
+        executeMojo.execute();
+
+        assertEquals("from-dir+from-file", readFirstLine(output));
+    }
+
+    @Test
+    public void testScriptClasspathFileUrls() throws Exception {
+        File sourceRoot = tmpDir.newFolder("url-dir");
+        File pkgDir = new File(sourceRoot, "org/example");
+        assertTrue(pkgDir.mkdirs());
+        writeFile(new File(pkgDir, "UrlDirHelper.groovy"),
+                "package org.example\nclass UrlDirHelper { static String part() { 'url-dir' } }\n");
+
+        File urlFile = tmpDir.newFile("UrlFileHelper.groovy");
+        writeFile(urlFile,
+                "package org.example\nclass UrlFileHelper { static String part() { 'url-file' } }\n");
+
+        File output = tmpDir.newFile();
+        executeMojo.sourceEncoding = "UTF-8";
+        executeMojo.scriptClasspath = new String[]{
+                sourceRoot.toURI().toURL().toString(),
+                urlFile.toURI().toURL().toString()
+        };
+        executeMojo.scripts = new String[]{
+                "import org.example.UrlDirHelper\n"
+                        + "import org.example.UrlFileHelper\n"
+                        + "new File('" + output.getAbsolutePath().replace("\\", "/") + "').text = UrlDirHelper.part() + ':' + UrlFileHelper.part()"
+        };
+
+        executeMojo.execute();
+
+        assertEquals("url-dir:url-file", readFirstLine(output));
+    }
+
+    @Test
+    public void testScriptClasspathRelativeToProjectBasedir() throws Exception {
+        File basedir = tmpDir.newFolder("project-base");
+        File pkgDir = new File(basedir, "src/main/script/org/example");
+        assertTrue(pkgDir.mkdirs());
+        writeFile(new File(pkgDir, "RelativeHelper.groovy"),
+                "package org.example\nclass RelativeHelper { static String message() { 'relative-ok' } }\n");
+        doReturn(basedir).when(executeMojo.project).getBasedir();
+
+        File output = tmpDir.newFile();
+        executeMojo.scriptClasspath = new String[]{"src/main/script"};
+        executeMojo.scripts = new String[]{
+                "import org.example.RelativeHelper\n"
+                        + "new File('" + output.getAbsolutePath().replace("\\", "/") + "').text = RelativeHelper.message()"
+        };
+
+        executeMojo.execute();
+
+        assertEquals("relative-ok", readFirstLine(output));
+    }
+
+    @Test
+    public void testScriptClasspathMissingEntryThrows() {
+        executeMojo.scriptClasspath = new String[]{new File(tmpDir.getRoot(), "does-not-exist").getAbsolutePath()};
+        executeMojo.scripts = new String[]{"1 + 1"};
+
+        assertThrows(MojoExecutionException.class, () -> executeMojo.execute());
+    }
+
+    @Test
+    public void testScriptClasspathBlankEntriesIgnored() throws Exception {
+        File output = tmpDir.newFile();
+        executeMojo.scriptClasspath = new String[]{null, "   "};
+        executeMojo.scripts = new String[]{
+                "new File('" + output.getAbsolutePath().replace("\\", "/") + "').text = 'ok'"
+        };
+
+        executeMojo.execute();
+
+        assertEquals("ok", readFirstLine(output));
+    }
+
+    private static String readFirstLine(final File file) throws Exception {
+        BufferedReader reader = new BufferedReader(new FileReader(file));
+        try {
+            return reader.readLine();
+        } finally {
+            FileUtils.closeQuietly(reader);
+        }
+    }
+
+    private static void writeFile(final File file, final String content) throws Exception {
+        FileWriter writer = new FileWriter(file);
+        try {
+            writer.write(content);
+        } finally {
+            FileUtils.closeQuietly(writer);
+        }
     }
 
 }

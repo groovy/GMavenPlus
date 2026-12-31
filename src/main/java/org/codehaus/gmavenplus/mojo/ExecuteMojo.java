@@ -24,10 +24,12 @@ import java.io.Reader;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.MalformedURLException;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import static org.codehaus.gmavenplus.util.ReflectionUtils.findConstructor;
 import static org.codehaus.gmavenplus.util.ReflectionUtils.findMethod;
@@ -64,6 +66,17 @@ public class ExecuteMojo extends AbstractToolsMojo {
      */
     @Parameter(required = true, property = "scripts")
     protected String[] scripts;
+
+    /**
+     * Additional Groovy source files, source directories, JARs, or {@link java.net.URL URL}s to add to the
+     * script execution classpath. Directories and JARs are added to the shell's classloader so Groovy sources
+     * within them are compiled on demand; individual Groovy source files and URLs are parsed into the shell's
+     * classloader before scripts are executed.
+     *
+     * @since 5.2.0
+     */
+    @Parameter(property = "scriptClasspath")
+    protected String[] scriptClasspath;
 
     /**
      * Whether to continue executing remaining scripts when a script fails.
@@ -162,6 +175,8 @@ public class ExecuteMojo extends AbstractToolsMojo {
                 // create a GroovyShell to run scripts in
                 shell = setupShell(groovyShellClass);
                 shellClassLoader = extractGroovyShellClassLoader(groovyShellClass, shell);
+
+                configureScriptClasspath(groovyShellClass, shell);
 
                 // run the scripts
                 executeScripts(groovyShellClass, shell);
@@ -426,6 +441,177 @@ public class ExecuteMojo extends AbstractToolsMojo {
         }
 
         return shell;
+    }
+
+    /**
+     * Adds configured {@link #scriptClasspath} entries to the {@code GroovyShell}'s classloader.
+     *
+     * @param groovyShellClass the groovy.lang.GroovyShell class
+     * @param shell            a groovy.lang.GroovyShell object
+     * @throws InvocationTargetException when a reflection invocation needed for classpath setup cannot be completed
+     * @throws IllegalAccessException    when a method needed for classpath setup cannot be accessed
+     * @throws MojoExecutionException    when a classpath entry is missing or cannot be loaded
+     */
+    protected void configureScriptClasspath(final Class<?> groovyShellClass, final Object shell) throws InvocationTargetException, IllegalAccessException, MojoExecutionException {
+        if (scriptClasspath == null || scriptClasspath.length == 0) {
+            return;
+        }
+
+        List<URL> classpathUrls = new ArrayList<>();
+        List<File> sourceFiles = new ArrayList<>();
+        List<URL> sourceUrls = new ArrayList<>();
+
+        for (String entry : scriptClasspath) {
+            if (entry == null || entry.trim().isEmpty()) {
+                continue;
+            }
+            classifyScriptClasspathEntry(entry.trim(), classpathUrls, sourceFiles, sourceUrls);
+        }
+
+        Object groovyClassLoader = invokeMethod(findMethod(groovyShellClass, "getClassLoader"), shell);
+        Class<?> groovyClassLoaderClass = groovyClassLoader.getClass();
+
+        if (!classpathUrls.isEmpty()) {
+            Method addUrl = findMethod(groovyClassLoaderClass, "addURL", URL.class);
+            for (URL url : classpathUrls) {
+                getLog().debug("Adding " + url + " to script classpath.");
+                invokeMethod(addUrl, groovyClassLoader, url);
+            }
+        }
+
+        if (!sourceFiles.isEmpty()) {
+            Method parseClassFile = findMethod(groovyClassLoaderClass, "parseClass", File.class);
+            for (File file : sourceFiles) {
+                try {
+                    getLog().debug("Parsing Groovy source " + file.getCanonicalPath() + " onto script classpath.");
+                } catch (IOException e) {
+                    getLog().debug("Parsing Groovy source " + file.getPath() + " onto script classpath.");
+                }
+                invokeMethod(parseClassFile, groovyClassLoader, file);
+            }
+        }
+
+        for (URL url : sourceUrls) {
+            try {
+                parseSourceFromUrl(groovyClassLoaderClass, groovyClassLoader, url);
+            } catch (IOException e) {
+                throw new MojoExecutionException("Unable to load Groovy source from URL: " + url, e);
+            }
+        }
+    }
+
+    private void classifyScriptClasspathEntry(final String entry, final List<URL> classpathUrls, final List<File> sourceFiles, final List<URL> sourceUrls) throws MojoExecutionException {
+        try {
+            URL url = new URL(entry);
+            if ("file".equalsIgnoreCase(url.getProtocol())) {
+                File file = fileFromUrl(url);
+                classifyLocalScriptClasspathFile(file, entry, classpathUrls, sourceFiles);
+            } else if (isClasspathUrl(url)) {
+                classpathUrls.add(url);
+            } else {
+                sourceUrls.add(url);
+            }
+        } catch (MalformedURLException e) {
+            File file = resolveLocalFile(entry);
+            classifyLocalScriptClasspathFile(file, entry, classpathUrls, sourceFiles);
+        }
+    }
+
+    private void classifyLocalScriptClasspathFile(final File file, final String originalEntry, final List<URL> classpathUrls, final List<File> sourceFiles) throws MojoExecutionException {
+        if (!file.exists()) {
+            throw new MojoExecutionException("Additional script classpath entry does not exist: " + originalEntry);
+        }
+        if (file.isDirectory() || isArchiveName(file.getName())) {
+            try {
+                classpathUrls.add(file.toURI().toURL());
+            } catch (MalformedURLException e) {
+                throw new MojoExecutionException("Unable to convert script classpath entry to URL: " + originalEntry, e);
+            }
+        } else if (file.isFile()) {
+            sourceFiles.add(file);
+        } else {
+            throw new MojoExecutionException("Additional script classpath entry is neither a file nor a directory: " + originalEntry);
+        }
+    }
+
+    private File resolveLocalFile(final String entry) {
+        File file = new File(entry);
+        if (!file.isAbsolute() && project != null && project.getBasedir() != null) {
+            return new File(project.getBasedir(), entry);
+        }
+        return file;
+    }
+
+    private static File fileFromUrl(final URL url) {
+        try {
+            return new File(url.toURI());
+        } catch (URISyntaxException | IllegalArgumentException e) {
+            String path = url.getPath();
+            if (path.length() >= 3 && path.charAt(0) == '/' && path.charAt(2) == ':') {
+                path = path.substring(1);
+            }
+            return new File(path);
+        }
+    }
+
+    private static boolean isClasspathUrl(final URL url) {
+        String path = url.getPath();
+        return path != null && (path.endsWith("/") || isArchiveName(path));
+    }
+
+    private static boolean isArchiveName(final String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".jar") || lower.endsWith(".zip");
+    }
+
+    private static String sourceNameFromUrl(final URL url) {
+        String path = url.getPath();
+        if (path != null) {
+            int lastSlash = path.lastIndexOf('/');
+            String name = lastSlash >= 0 ? path.substring(lastSlash + 1) : path;
+            if (!name.isEmpty()) {
+                return name;
+            }
+        }
+        return url.toString();
+    }
+
+    private void parseSourceFromUrl(final Class<?> groovyClassLoaderClass, final Object groovyClassLoader, final URL url) throws IOException, InvocationTargetException, IllegalAccessException {
+        URLConnection urlConnection = url.openConnection();
+        if (urlConnectionTimeout > 0) {
+            urlConnection.setConnectTimeout(urlConnectionTimeout);
+        }
+        if (urlReadTimeout > 0) {
+            urlConnection.setReadTimeout(urlReadTimeout);
+        }
+        getLog().debug("Parsing Groovy source from " + urlConnection.getURL() + " onto script classpath.");
+        String sourceName = sourceNameFromUrl(urlConnection.getURL());
+        if (groovyAtLeast(GROOVY_1_7_0)) {
+            Method parseClassWithReader = findMethod(groovyClassLoaderClass, "parseClass", Reader.class, String.class);
+            BufferedReader reader = null;
+            try {
+                if (sourceEncoding != null) {
+                    reader = new BufferedReader(new InputStreamReader(urlConnection.getInputStream(), sourceEncoding));
+                } else {
+                    reader = new BufferedReader(new InputStreamReader(urlConnection.getInputStream()));
+                }
+                invokeMethod(parseClassWithReader, groovyClassLoader, reader, sourceName);
+            } finally {
+                FileUtils.closeQuietly(reader);
+            }
+        } else {
+            Method parseClassWithStream = findMethod(groovyClassLoaderClass, "parseClass", InputStream.class, String.class);
+            InputStream inputStream = null;
+            try {
+                if (sourceEncoding != null) {
+                    getLog().warn("Source encoding does not apply to Groovy versions previous to 1.7.0, ignoring.");
+                }
+                inputStream = urlConnection.getInputStream();
+                invokeMethod(parseClassWithStream, groovyClassLoader, inputStream, sourceName);
+            } finally {
+                FileUtils.closeQuietly(inputStream);
+            }
+        }
     }
 
     /**
