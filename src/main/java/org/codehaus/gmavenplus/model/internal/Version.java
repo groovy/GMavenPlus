@@ -101,34 +101,26 @@ public class Version implements Comparable<Version> {
             int major = Integer.parseInt(split[0]);
             int minor = 0;
             int revision = 0;
-            StringBuilder tag = new StringBuilder();
             if (split.length >= 2) {
                 try {
                     minor = Integer.parseInt(split[1]);
                 } catch (NumberFormatException nfe) {
-                    // version string must not have specified a minor version, leave minor as 0 and append to tag instead
-                    tag.append(split[1]);
                     tagIdx = 1;
-                    tag.append("-");
                 }
             }
-            if (split.length >= 3) {
+            if (tagIdx == 3 && split.length >= 3) {
                 try {
                     revision = Integer.parseInt(split[2]);
                 } catch (NumberFormatException nfe) {
-                    // version string must not have specified a revision version, leave revision as 0 and append to tag instead
-                    tag.append(split[2]);
                     tagIdx = 2;
-                    tag.append("-");
                 }
             }
-            if (split.length >= 4) {
-                for (int i = tagIdx; i < split.length; i++) {
-                    if (i > tagIdx) {
-                        tag.append("-");
-                    }
-                    tag.append(split[i]);
+            StringBuilder tag = new StringBuilder();
+            for (int i = tagIdx; i < split.length; i++) {
+                if (i > tagIdx) {
+                    tag.append("-");
                 }
+                tag.append(split[i]);
             }
             return new Version(major, minor, revision, tag.toString());
         } catch (NumberFormatException e) {

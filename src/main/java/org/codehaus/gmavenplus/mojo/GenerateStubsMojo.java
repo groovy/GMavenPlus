@@ -15,7 +15,6 @@ import java.net.MalformedURLException;
 
 /**
  * Generates stubs for the main Groovy sources and adds them to Maven's sources for the Maven compiler plugin to find.
- * Note that this mojo requires Groovy &gt;= 1.8.2.
  *
  * @author Keegan Witt
  * @since 1.0-beta-1
@@ -43,8 +42,6 @@ public class GenerateStubsMojo extends AbstractGenerateStubsMojo {
      */
     @Override
     public void execute() throws MojoExecutionException {
-        minGroovyVersion = GROOVY_1_8_2;
-
         try {
             try {
                 getLog().debug("Project compile classpath:\n" + project.getCompileClasspathElements());

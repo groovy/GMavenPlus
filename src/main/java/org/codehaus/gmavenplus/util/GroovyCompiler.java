@@ -13,6 +13,7 @@ import java.util.Properties;
 import org.codehaus.gmavenplus.model.internal.Version;
 
 import java.io.File;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.security.CodeSource;
@@ -229,6 +230,11 @@ public class GroovyCompiler {
     protected static final Version GROOVY_1_9_0_BETA3 = new Version(1, 9, 0, "beta-3");
 
     /**
+     * Groovy 1.7.11 version.
+     */
+    protected static final Version GROOVY_1_7_11 = new Version(1, 7, 11);
+
+    /**
      * Groovy 1.6.0 version.
      */
     protected static final Version GROOVY_1_6_0 = new Version(1, 6, 0);
@@ -239,9 +245,24 @@ public class GroovyCompiler {
     protected static final Version GROOVY_1_6_0_RC2 = new Version(1, 6, 0, "RC-2");
 
     /**
+     * Groovy 1.6.0 RC-1 version.
+     */
+    protected static final Version GROOVY_1_6_0_RC1 = new Version(1, 6, 0, "RC-1");
+
+    /**
+     * Groovy 1.5.8 version.
+     */
+    protected static final Version GROOVY_1_5_8 = new Version(1, 5, 8);
+
+    /**
      * Groovy 1.5.2 version.
      */
     protected static final Version GROOVY_1_5_2 = new Version(1, 5, 2);
+
+    /**
+     * Groovy 1.5.0 version.
+     */
+    protected static final Version GROOVY_1_5_0 = new Version(1, 5, 0);
 
     /**
      * Java 1.7 version.
@@ -316,6 +337,16 @@ public class GroovyCompiler {
         if (configuration.getSourceDirectories() == null || configuration.getSourceDirectories().length == 0) {
             log.info("No source directories specified for GroovyDoc generation. Skipping.");
             return;
+        }
+
+        if (usesAntPathForGroovyDoc()) {
+            try {
+                classWrangler.getClass("org.apache.tools.ant.Project");
+                classWrangler.getClass("org.apache.tools.ant.types.Path");
+            } catch (ClassNotFoundException e) {
+                log.warn("Groovy " + classWrangler.getGroovyVersionString() + " requires Apache Ant (org.apache.tools.ant.types.Path) on the classpath to generate GroovyDoc. Skipping GroovyDoc generation.");
+                return;
+            }
         }
 
         // Note: minGroovyVersion check is usually done by caller (Mojo) but strict check is good.
@@ -432,7 +463,7 @@ public class GroovyCompiler {
         return linksList;
     }
 
-    protected Object createGroovyDocTool(final Class<?> groovyDocToolClass, final Class<?> resourceManagerClass, final Properties docProperties, final Object classpathResourceManager, final List<String> sourceDirectories, final GroovyDocTemplateInfo groovyDocTemplateInfo, final List<?> groovyDocLinks, GroovyDocConfiguration configuration) throws InvocationTargetException, IllegalAccessException, InstantiationException {
+    protected Object createGroovyDocTool(final Class<?> groovyDocToolClass, final Class<?> resourceManagerClass, final Properties docProperties, final Object classpathResourceManager, final List<String> sourceDirectories, final GroovyDocTemplateInfo groovyDocTemplateInfo, final List<?> groovyDocLinks, GroovyDocConfiguration configuration) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException {
         Object groovyDocTool;
 
         String[] defaultDocTemplates = configuration.getDefaultDocTemplates();
@@ -459,6 +490,24 @@ public class GroovyCompiler {
                     defaultClassTemplates == null ? groovyDocTemplateInfo.defaultClassTemplates() : defaultClassTemplates,
                     groovyDocLinks,
                     docProperties
+            );
+        } else if (usesAntPathForGroovyDoc()) {
+            Class<?> antProjectClass = classWrangler.getClass("org.apache.tools.ant.Project");
+            Class<?> antPathClass = classWrangler.getClass("org.apache.tools.ant.types.Path");
+            Object antProject = invokeConstructor(findConstructor(antProjectClass));
+            Object antPath = invokeConstructor(findConstructor(antPathClass, antProjectClass), antProject);
+            Method createPathElement = findMethod(antPathClass, "createPathElement");
+            for (String sourceDirectory : sourceDirectories) {
+                Object pathElement = invokeMethod(createPathElement, antPath);
+                invokeMethod(findMethod(pathElement.getClass(), "setLocation", File.class), pathElement, new File(sourceDirectory));
+            }
+            groovyDocTool = invokeConstructor(findConstructor(groovyDocToolClass, resourceManagerClass, antPathClass, String[].class, String[].class, String[].class, List.class),
+                    classpathResourceManager,
+                    antPath,
+                    defaultDocTemplates == null ? groovyDocTemplateInfo.defaultDocTemplates() : defaultDocTemplates,
+                    defaultPackageTemplates == null ? groovyDocTemplateInfo.defaultPackageTemplates() : defaultPackageTemplates,
+                    defaultClassTemplates == null ? groovyDocTemplateInfo.defaultClassTemplates() : defaultClassTemplates,
+                    groovyDocLinks
             );
         } else if (ClassWrangler.groovyAtLeast(classWrangler.getGroovyVersion(), GROOVY_1_5_2)) {
             groovyDocTool = invokeConstructor(findConstructor(groovyDocToolClass, resourceManagerClass, String.class, String[].class, String[].class, String[].class, List.class),
@@ -517,7 +566,7 @@ public class GroovyCompiler {
                 log.debug("    " + groovyDocSource);
             }
         }
-        if (ClassWrangler.groovyAtLeast(classWrangler.getGroovyVersion(), GROOVY_1_6_0_RC2)) {
+        if (ClassWrangler.groovyAtLeast(classWrangler.getGroovyVersion(), GROOVY_1_6_0_RC2) || usesAntPathForGroovyDoc()) {
             invokeMethod(findMethod(groovyDocToolClass, "add", List.class), groovyDocTool, groovyDocSources);
         } else {
             Method add = findMethod(groovyDocToolClass, "add", String.class);
@@ -528,6 +577,11 @@ public class GroovyCompiler {
         invokeMethod(findMethod(groovyDocToolClass, "renderToOutput", outputToolClass, String.class), groovyDocTool, fileOutputTool, outputDirectory.getAbsolutePath());
     }
 
+    protected boolean usesAntPathForGroovyDoc() {
+        Version groovyVersion = classWrangler.getGroovyVersion();
+        return ClassWrangler.groovyIs(groovyVersion, GROOVY_1_5_8) || ClassWrangler.groovyIs(groovyVersion, GROOVY_1_6_0_RC1);
+    }
+
     public void generateStubs(GroovyStubConfiguration configuration) throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException {
 
         if (configuration.getStubSources() == null || configuration.getStubSources().isEmpty()) {
@@ -536,12 +590,17 @@ public class GroovyCompiler {
         }
 
         if (!supportsStubGeneration()) {
-            log.error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support stub generation. The minimum version of Groovy required is 1.8.2. Skipping stub generation.");
+            log.error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support stub generation. The minimum version of Groovy required is " + GROOVY_1_5_0 + ". Skipping stub generation.");
             return;
         }
 
         if (!configuration.isSkipBytecodeCheck()) {
             verifyGroovyVersionSupportsTargetBytecode(configuration.getTargetBytecode());
+        }
+
+        if (needsLegacyStubGeneration()) {
+            generateLegacyStubs(configuration);
+            return;
         }
 
         // get classes we need with reflection
@@ -559,6 +618,59 @@ public class GroovyCompiler {
 
         // generate the stubs
         invokeMethod(findMethod(javaStubCompilationUnitClass, "compile"), javaStubCompilationUnit);
+    }
+
+    // Replicates GROOVY-4711 for Groovy versions whose JavaStubCompilationUnit predates that fix.
+    protected void generateLegacyStubs(GroovyStubConfiguration configuration) throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException {
+        Class<?> compilerConfigurationClass = classWrangler.getClass("org.codehaus.groovy.control.CompilerConfiguration");
+        Class<?> compilationUnitClass = classWrangler.getClass("org.codehaus.groovy.control.CompilationUnit");
+        Class<?> groovyClassLoaderClass = classWrangler.getClass("groovy.lang.GroovyClassLoader");
+        Class<?> phasesClass = classWrangler.getClass("org.codehaus.groovy.control.Phases");
+        Class<?> sourceUnitClass = classWrangler.getClass("org.codehaus.groovy.control.SourceUnit");
+        Class<?> classNodeClass = classWrangler.getClass("org.codehaus.groovy.ast.ClassNode");
+        Class<?> variableScopeVisitorClass = classWrangler.getClass("org.codehaus.groovy.classgen.VariableScopeVisitor");
+        Class<?> javaAwareResolveVisitorClass = classWrangler.getClass("org.codehaus.groovy.tools.javac.JavaAwareResolveVisitor");
+        Class<?> javaStubGeneratorClass = classWrangler.getClass("org.codehaus.groovy.tools.javac.JavaStubGenerator");
+
+        Object compilerConfiguration = setupStubCompilerConfiguration(configuration, compilerConfigurationClass);
+        Object groovyClassLoader = invokeConstructor(findConstructor(groovyClassLoaderClass, ClassLoader.class, compilerConfigurationClass), classWrangler.getClassLoader(), compilerConfiguration);
+        Object transformLoader = invokeConstructor(findConstructor(groovyClassLoaderClass, ClassLoader.class), classWrangler.getClassLoader());
+        Object compilationUnit = setupCompilationUnit(configuration.getStubSources(), compilerConfigurationClass, compilationUnitClass, groovyClassLoaderClass, compilerConfiguration, groovyClassLoader, transformLoader);
+
+        int conversionPhase = (Integer) getStaticField(findField(phasesClass, "CONVERSION", int.class));
+        invokeMethod(findMethod(compilationUnitClass, "compile", int.class), compilationUnit, conversionPhase);
+
+        String effectiveTargetBytecode = (String) invokeMethod(findMethod(compilerConfigurationClass, "getTargetBytecode"), compilerConfiguration);
+        boolean useJava5 = !"1.4".equals(effectiveTargetBytecode);
+        configuration.getOutputDirectory().mkdirs();
+        Object stubGenerator = invokeConstructor(
+                findConstructor(javaStubGeneratorClass, File.class, boolean.class, boolean.class),
+                configuration.getOutputDirectory(), false, useJava5
+        );
+
+        Constructor<?> variableScopeVisitorConstructor = findConstructor(variableScopeVisitorClass, sourceUnitClass);
+        Method visitClassMethod = findMethod(variableScopeVisitorClass, "visitClass", classNodeClass);
+        Constructor<?> javaAwareResolveVisitorConstructor = findConstructor(javaAwareResolveVisitorClass, compilationUnitClass);
+        Method startResolvingMethod = findMethod(javaAwareResolveVisitorClass, "startResolving", classNodeClass, sourceUnitClass);
+        Method generateClassMethod = findMethod(javaStubGeneratorClass, "generateClass", classNodeClass);
+
+        Object compileUnit = invokeMethod(findMethod(compilationUnitClass, "getAST"), compilationUnit);
+        List<?> modules = (List<?>) invokeMethod(findMethod(compileUnit.getClass(), "getModules"), compileUnit);
+        List<Object> allClasses = new ArrayList<>();
+        for (Object module : modules) {
+            Object sourceUnit = invokeMethod(findMethod(module.getClass(), "getContext"), module);
+            List<?> classes = (List<?>) invokeMethod(findMethod(module.getClass(), "getClasses"), module);
+            for (Object classNode : classes) {
+                Object scopeVisitor = invokeConstructor(variableScopeVisitorConstructor, sourceUnit);
+                invokeMethod(visitClassMethod, scopeVisitor, classNode);
+                Object resolveVisitor = invokeConstructor(javaAwareResolveVisitorConstructor, compilationUnit);
+                invokeMethod(startResolvingMethod, resolveVisitor, classNode, sourceUnit);
+                allClasses.add(classNode);
+            }
+        }
+        for (Object classNode : allClasses) {
+            invokeMethod(generateClassMethod, stubGenerator, classNode);
+        }
     }
 
     protected Object setupStubCompilerConfiguration(final GroovyStubConfiguration configuration, final Class<?> compilerConfigurationClass) throws InvocationTargetException, IllegalAccessException, InstantiationException {
@@ -611,7 +723,14 @@ public class GroovyCompiler {
     }
 
     protected boolean supportsStubGeneration() {
-        return ClassWrangler.groovyAtLeast(classWrangler.getGroovyVersion(), GROOVY_1_8_2);
+        return ClassWrangler.groovyAtLeast(classWrangler.getGroovyVersion(), GROOVY_1_5_0);
+    }
+
+    protected boolean needsLegacyStubGeneration() {
+        Version groovyVersion = classWrangler.getGroovyVersion();
+        return ClassWrangler.groovyOlderThan(groovyVersion, GROOVY_1_7_11)
+                || (groovyVersion.getMajor() == 1 && groovyVersion.getMinor() == 8 && ClassWrangler.groovyOlderThan(groovyVersion, GROOVY_1_8_2))
+                || (groovyVersion.getMajor() == 1 && groovyVersion.getMinor() == 9 && ClassWrangler.groovyOlderThan(groovyVersion, GROOVY_1_9_0_BETA3));
     }
 
     protected boolean supportsSettingExtensions() {
