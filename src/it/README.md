@@ -15,6 +15,8 @@ Each directory is one user-visible Maven workflow. Keep fixtures flat so they ca
 | `stubs-classpath-isolation` | Reject polluted stub generation classpaths | Stub classloader isolation | Expected Maven failure |
 | `execute-inline-and-file` | Execute inline and file scripts | Script and Maven-context injection | Script assertions and runtime output |
 | `execute-reactor-classpath` | Execute scripts in a reactor | Reactor classpath resolution | Cross-module script execution |
+| `console-default` | Launch Groovy Console with a script | Swing console launch and Maven-context injection | Console script proof output |
+| `shell-default` | Launch Groovy Shell over stdin | Interactive shell invocation and Maven-context injection | Shell script proof output |
 | `groovydoc-main-and-jar` | Generate main GroovyDoc and JAR (Groovy, Java, and extra source roots) | Attached documentation artifact and Java source-root discovery | Documentation JAR entries for Groovy and Java roots |
 | `groovydoc-test-and-test-jar` | Generate test GroovyDoc and JAR | Test documentation lifecycle | Generated test documentation |
 | `groovydoc-report-direct` | Invoke GroovyDoc report goals directly | Direct report goal invocation | Generated main/test report output |
@@ -29,4 +31,4 @@ Each directory is one user-visible Maven workflow. Keep fixtures flat so they ca
 | `shaded-groovy` | Use Groovy from an uber JAR | Shaded runtime discovery | Consumer runtime test |
 | `maven-plugin-consumer` | Build a Groovy Maven plugin | Plugin descriptor and consumer execution | Invoked custom Mojo |
 
-Do not add a fixture for a parameter-only change without consuming-build output, reflection failure, or interactive console/shell behavior; cover those with focused unit tests. New fixtures require a regression issue or a documented distinct user workflow.
+Do not add a fixture for a parameter-only change without consuming-build output or reflection failure; cover those with focused unit tests. New fixtures require a regression issue or a documented distinct user workflow.
