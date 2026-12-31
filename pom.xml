@@ -342,6 +342,10 @@
           </pomIncludes>
           <settingsFile>src/it/settings.xml</settingsFile>
           <localRepositoryPath>${project.build.directory}/local-repo</localRepositoryPath>
+          <filterProperties>
+            <groovyGroupId>${groovyGroupId}</groovyGroupId>
+            <groovyVersion>${groovyVersion}</groovyVersion>
+          </filterProperties>
         </configuration>
       </plugin>
       <plugin>
