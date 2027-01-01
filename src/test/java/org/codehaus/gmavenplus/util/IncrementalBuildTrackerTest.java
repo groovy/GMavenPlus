@@ -393,9 +393,25 @@ public class IncrementalBuildTrackerTest {
         IncrementalBuildTracker afterCreateTracker = new IncrementalBuildTracker(
                 buildDirectory, "gmavenplus-plugin", "compile", "default", realOutputAfterCreate, log);
 
-        if (configuredOutputBeforeCreate.toPath().toRealPath().equals(realOutputAfterCreate.toPath().toRealPath())) {
+        if (Files.exists(configuredOutputBeforeCreate.toPath())
+                && configuredOutputBeforeCreate.toPath().toRealPath().equals(realOutputAfterCreate.toPath().toRealPath())) {
             assertEquals(beforeCreateTracker.getStatusDirectory(), afterCreateTracker.getStatusDirectory());
         }
+
+        File symlinkParent = new File(buildDirectory, "symlinkParent");
+        try {
+            Files.createSymbolicLink(symlinkParent.toPath(), existingParent.toPath());
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            return;
+        }
+        File symlinkedOutputBeforeCreate = new File(symlinkParent, "nested-classes");
+        File realNestedOutputAfterCreate = new File(existingParent, "nested-classes");
+        IncrementalBuildTracker symlinkBeforeTracker = new IncrementalBuildTracker(
+                buildDirectory, "gmavenplus-plugin", "compile", "default", symlinkedOutputBeforeCreate, log);
+        assertTrue(realNestedOutputAfterCreate.mkdirs());
+        IncrementalBuildTracker symlinkAfterTracker = new IncrementalBuildTracker(
+                buildDirectory, "gmavenplus-plugin", "compile", "default", realNestedOutputAfterCreate, log);
+        assertEquals(symlinkBeforeTracker.getStatusDirectory(), symlinkAfterTracker.getStatusDirectory());
     }
 
     @Test
