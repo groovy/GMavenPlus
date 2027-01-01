@@ -118,6 +118,7 @@ public class AbstractGenerateStubsMojoTest {
         mojoDescriptor.setPluginDescriptor(pluginDescriptor);
         mojo.pluginDescriptor = pluginDescriptor;
         mojo.mojoExecution = new MojoExecution(mojoDescriptor, "default");
+        mojo.useIncrementalCompilation = true;
 
         mojo.simulatedStubs = new String[]{"OldStub.java"};
         mojo.doStubGeneration(Collections.singleton(sourceFile), Collections.emptyList(), stubsDir);
@@ -169,6 +170,7 @@ public class AbstractGenerateStubsMojoTest {
         mojoDescriptor.setPluginDescriptor(pluginDescriptor);
         mojo.pluginDescriptor = pluginDescriptor;
         mojo.mojoExecution = new MojoExecution(mojoDescriptor, "default");
+        mojo.useIncrementalCompilation = true;
         mojo.includeClasspath = IncludeClasspath.PROJECT_AND_PLUGIN;
         mojo.pluginArtifacts = Collections.singletonList(groovyArtifact);
         mojo.simulatedStubs = new String[]{"PluginStub.java"};

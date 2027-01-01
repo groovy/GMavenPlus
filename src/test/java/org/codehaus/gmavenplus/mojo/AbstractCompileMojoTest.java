@@ -66,6 +66,7 @@ public class AbstractCompileMojoTest {
         sourceFile.setLastModified(100_000L);
 
         CountingCompileMojo mojo = createConfiguredCompileMojo(buildDir);
+        mojo.useIncrementalCompilation = true;
         mojo.simulatedOutputs = new String[]{"OldName.class"};
         mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
         assertEquals(1, mojo.compileCount);
@@ -86,14 +87,14 @@ public class AbstractCompileMojoTest {
     }
 
     @Test
-    public void testIncrementalCompilationDisabledAlwaysCompiles() throws Exception {
+    public void testIncrementalCompilationDisabledByDefaultAlwaysCompiles() throws Exception {
         File buildDir = tempFolder.newFolder("target-no-inc");
         File classesDir = new File(buildDir, "classes");
         classesDir.mkdirs();
         File sourceFile = tempFolder.newFile("Always.groovy");
 
         CountingCompileMojo mojo = createConfiguredCompileMojo(buildDir);
-        mojo.useIncrementalCompilation = false;
+        assertFalse(mojo.useIncrementalCompilation);
         mojo.simulatedOutputs = new String[]{"Always.class"};
 
         mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
@@ -113,6 +114,7 @@ public class AbstractCompileMojoTest {
         doReturn(groovyJar).when(groovyArtifact).getFile();
 
         CountingCompileMojo mojo = createConfiguredCompileMojo(buildDir);
+        mojo.useIncrementalCompilation = true;
         mojo.includeClasspath = IncludeClasspath.PROJECT_AND_PLUGIN;
         mojo.pluginArtifacts = Collections.singletonList(groovyArtifact);
         mojo.simulatedOutputs = new String[]{"PluginDep.class"};
@@ -142,6 +144,7 @@ public class AbstractCompileMojoTest {
         doReturn(groovyJar).when(groovyArtifact).getFile();
 
         CountingCompileMojo mojo = createConfiguredCompileMojo(buildDir);
+        mojo.useIncrementalCompilation = true;
         mojo.includeClasspath = IncludeClasspath.PLUGIN_ONLY;
         mojo.pluginArtifacts = Collections.singletonList(groovyArtifact);
         mojo.simulatedOutputs = new String[]{"PluginOnly.class"};

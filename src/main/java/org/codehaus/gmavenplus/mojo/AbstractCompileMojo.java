@@ -191,8 +191,8 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
      *
      * @since 6.0.0
      */
-    @Parameter(property = "maven.compiler.useIncrementalCompilation", defaultValue = "true")
-    protected boolean useIncrementalCompilation = true;
+    @Parameter(property = "useIncrementalCompilation", defaultValue = "false")
+    protected boolean useIncrementalCompilation = false;
 
     /**
      * The ToolchainManager.

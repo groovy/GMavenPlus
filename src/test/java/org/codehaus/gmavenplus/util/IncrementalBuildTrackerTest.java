@@ -344,6 +344,61 @@ public class IncrementalBuildTrackerTest {
     }
 
     @Test
+    public void testDetectsSourceModificationWithPreservedTimestampAndSameLength() throws Exception {
+        File source = tempFolder.newFile("Example.groovy");
+        Files.write(source.toPath(), "class Example { String v() { 'v1' } }".getBytes(StandardCharsets.UTF_8));
+        source.setLastModified(100_000L);
+        Set<File> sources = Collections.singleton(source);
+        Map<String, String> options = defaultOptions();
+
+        Map<String, IncrementalBuildTracker.FileFingerprint> before = tracker.prepareForRebuild(outputDirectory);
+        Files.write(new File(outputDirectory, "Example.class").toPath(), new byte[]{1});
+        tracker.recordRebuildSuccess(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), before, null, options);
+
+        Files.write(source.toPath(), "class Example { String v() { 'v2' } }".getBytes(StandardCharsets.UTF_8));
+        source.setLastModified(100_000L);
+        assertEquals("changed source code",
+                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options));
+    }
+
+    @Test
+    public void testCleanPreviousOutputsPreservesFreshlyCompiledJavaClassReplacingGroovyClass() throws Exception {
+        File source = tempFolder.newFile("Caller.groovy");
+        Files.write(source.toPath(), "class Caller {}".getBytes(StandardCharsets.UTF_8));
+        Set<File> sources = Collections.singleton(source);
+        Map<String, String> options = defaultOptions();
+
+        Map<String, IncrementalBuildTracker.FileFingerprint> before = tracker.prepareForRebuild(outputDirectory);
+        File callerClass = new File(outputDirectory, "Caller.class");
+        Files.write(callerClass.toPath(), "groovy-caller-bytecode".getBytes(StandardCharsets.UTF_8));
+        tracker.recordRebuildSuccess(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), before, null, options);
+
+        Files.write(callerClass.toPath(), "javac-caller-bytecode".getBytes(StandardCharsets.UTF_8));
+        tracker.cleanPreviousOutputs(outputDirectory);
+
+        assertTrue("Freshly compiled Java class at same path must not be deleted", callerClass.isFile());
+        assertEquals("javac-caller-bytecode", new String(Files.readAllBytes(callerClass.toPath()), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void testOutputDirectoryKeyResolvesExistingParentBeforeCreation() throws Exception {
+        File existingParent = new File(buildDirectory, "mixedCase");
+        assertTrue(existingParent.mkdirs());
+        File configuredOutputBeforeCreate = new File(new File(buildDirectory, "MIXEDCASE"), "classes");
+        File realOutputAfterCreate = new File(existingParent, "classes");
+
+        IncrementalBuildTracker beforeCreateTracker = new IncrementalBuildTracker(
+                buildDirectory, "gmavenplus-plugin", "compile", "default", configuredOutputBeforeCreate, log);
+        assertTrue(realOutputAfterCreate.mkdirs());
+        IncrementalBuildTracker afterCreateTracker = new IncrementalBuildTracker(
+                buildDirectory, "gmavenplus-plugin", "compile", "default", realOutputAfterCreate, log);
+
+        if (configuredOutputBeforeCreate.toPath().toRealPath().equals(realOutputAfterCreate.toPath().toRealPath())) {
+            assertEquals(beforeCreateTracker.getStatusDirectory(), afterCreateTracker.getStatusDirectory());
+        }
+    }
+
+    @Test
     public void testDetectsOverwrittenStubClassEvenWithIdenticalTimestamp() throws Exception {
         File jointClass = new File(outputDirectory, "Joint.class");
         Files.write(jointClass.toPath(), "stub-bytecode".getBytes(StandardCharsets.UTF_8));

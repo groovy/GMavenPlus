@@ -14,8 +14,10 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -34,11 +36,11 @@ import java.util.zip.CRC32;
  * module-level incremental compilation and stub generation.
  *
  * <p>Works as defense in depth alongside {@code AbstractGenerateStubsMojo.resetStubModifiedDates}
- * ({@code 0L} stub timestamps, MGROOVY-187): {@code generateStubs} skips regenerating unchanged
- * stubs (leaving existing {@code 0L} stubs intact), {@code 0L} timestamps continue to protect
- * forked {@code generate-sources} lifecycles and {@code -Dmaven.compiler.useIncrementalCompilation=false}
- * builds, and this tracker detects when {@code javac} recompiles stubs or updates sibling classes
- * in the output directory so {@code gplus:compile} / {@code gplus:compileTests} overwrite them.
+ * ({@code 0L} stub timestamps, MGROOVY-187): when enabled, {@code generateStubs} skips regenerating
+ * unchanged stubs (leaving existing {@code 0L} stubs intact), {@code 0L} timestamps continue to protect
+ * forked {@code generate-sources} lifecycles and non-incremental builds, and this tracker detects when
+ * {@code javac} recompiles stubs or updates sibling classes in the output directory so
+ * {@code gplus:compile} / {@code gplus:compileTests} overwrite them.
  */
 public class IncrementalBuildTracker {
 
@@ -91,12 +93,12 @@ public class IncrementalBuildTracker {
             return "missing incremental build state";
         }
 
-        Map<String, Long> previousInputs;
+        Map<String, String> previousInputs;
         Map<String, String> createdFiles;
         Map<String, String> siblingClasses;
         Properties metadata;
         try {
-            previousInputs = readTimestampMap(inputFilesFile);
+            previousInputs = readStringMap(inputFilesFile);
             createdFiles = readStringMap(createdFilesFile);
             siblingClasses = readStringMap(siblingClassesFile);
             metadata = readProperties(metadataFile);
@@ -125,20 +127,20 @@ public class IncrementalBuildTracker {
             return "changed configuration script";
         }
         if (configScript != null) {
-            long currentConfigMtime = configScript.exists() ? getLastModifiedMillis(configScript) : -1L;
-            long previousConfigMtime = parseLong(metadata.getProperty("configScript.lastModified"), Long.MIN_VALUE);
-            if (currentConfigMtime != previousConfigMtime) {
+            String currentConfigFingerprint = computeFileFingerprintString(configScript);
+            String previousConfigFingerprint = metadata.getProperty("configScript.fingerprint");
+            if (!Objects.equals(currentConfigFingerprint, previousConfigFingerprint)) {
                 return "changed configuration script";
             }
         }
 
-        Map<String, Long> currentInputs = collectSourceTimestamps(sources);
+        Map<String, String> currentInputs = collectSourceFingerprints(sources);
         if (!previousInputs.keySet().equals(currentInputs.keySet())) {
             return "added or removed source files";
         }
-        for (Map.Entry<String, Long> entry : currentInputs.entrySet()) {
-            Long previousTimestamp = previousInputs.get(entry.getKey());
-            if (!Objects.equals(previousTimestamp, entry.getValue())) {
+        for (Map.Entry<String, String> entry : currentInputs.entrySet()) {
+            String previousFingerprint = previousInputs.get(entry.getKey());
+            if (!Objects.equals(previousFingerprint, entry.getValue())) {
                 return "changed source code";
             }
         }
@@ -189,10 +191,11 @@ public class IncrementalBuildTracker {
                     Properties metadata = readProperties(metadataFile);
                     if (Objects.equals(metadata.getProperty("outputDirectory"), normalizePath(outputDirectory))) {
                         Map<String, String> previousOutputs = readStringMap(createdFilesFile);
-                        for (String relativePath : previousOutputs.keySet()) {
+                        for (Map.Entry<String, String> entry : previousOutputs.entrySet()) {
+                            String relativePath = entry.getKey();
                             if (!relativePath.isEmpty()) {
                                 File oldFile = new File(outputDirectory, relativePath);
-                                if (oldFile.isFile()) {
+                                if (oldFile.isFile() && Objects.equals(entry.getValue(), formatSizeAndCrc32(oldFile.toPath()))) {
                                     if (oldFile.delete()) {
                                         pruneEmptyParentDirectories(outputDirectory, oldFile.getParentFile());
                                     } else if (log != null) {
@@ -258,8 +261,8 @@ public class IncrementalBuildTracker {
         }
 
         Properties inputProps = new Properties();
-        for (Map.Entry<String, Long> entry : collectSourceTimestamps(sources).entrySet()) {
-            inputProps.setProperty(entry.getKey(), Long.toString(entry.getValue()));
+        for (Map.Entry<String, String> entry : collectSourceFingerprints(sources).entrySet()) {
+            inputProps.setProperty(entry.getKey(), entry.getValue());
         }
 
         Properties metadata = new Properties();
@@ -267,7 +270,7 @@ public class IncrementalBuildTracker {
         metadata.setProperty("classpathDigest", computeClasspathDigest(classpath, outputDirectory, ignoredClasspathDirectories));
         if (configScript != null) {
             metadata.setProperty("configScript.path", normalizePath(configScript));
-            metadata.setProperty("configScript.lastModified", Long.toString(configScript.exists() ? getLastModifiedMillis(configScript) : -1L));
+            metadata.setProperty("configScript.fingerprint", computeFileFingerprintString(configScript));
         }
         for (Map.Entry<String, String> entry : normalizeOptions(options).entrySet()) {
             metadata.setProperty(OPTIONS_KEY_PREFIX + entry.getKey(), entry.getValue());
@@ -470,17 +473,29 @@ public class IncrementalBuildTracker {
         }
     }
 
-    private static Map<String, Long> collectSourceTimestamps(Set<File> sources) {
+    private static Map<String, String> collectSourceFingerprints(Set<File> sources) {
         if (sources == null || sources.isEmpty()) {
             return Collections.emptyMap();
         }
-        Map<String, Long> timestamps = new TreeMap<>();
+        Map<String, String> fingerprints = new TreeMap<>();
         for (File source : sources) {
             if (source != null) {
-                timestamps.put(normalizePath(source), getLastModifiedMillis(source));
+                fingerprints.put(normalizePath(source), computeFileFingerprintString(source));
             }
         }
-        return timestamps;
+        return fingerprints;
+    }
+
+    private static String computeFileFingerprintString(File file) {
+        if (file == null || !file.isFile()) {
+            return "MISSING";
+        }
+        Path path = file.toPath();
+        try {
+            return Files.size(path) + ":" + Files.getLastModifiedTime(path).toMillis() + ":" + computeCrc32(path);
+        } catch (IOException e) {
+            return "ERROR:" + System.nanoTime();
+        }
     }
 
     private static long getLastModifiedMillis(File file) {
@@ -492,15 +507,29 @@ public class IncrementalBuildTracker {
     }
 
     private static String normalizePath(File file) {
-        Path path = file.toPath();
-        if (Files.exists(path)) {
-            try {
-                return path.toRealPath().toString();
-            } catch (IOException ignored) {
-                // Fall back to lexical normalization when real path resolution fails.
+        Path path = file.toPath().toAbsolutePath().normalize();
+        Deque<Path> missingSegments = new ArrayDeque<>();
+        Path current = path;
+        while (current != null && !Files.exists(current)) {
+            Path fileName = current.getFileName();
+            if (fileName == null) {
+                return path.toString();
             }
+            missingSegments.addFirst(fileName);
+            current = current.getParent();
         }
-        return path.toAbsolutePath().normalize().toString();
+        if (current == null) {
+            return path.toString();
+        }
+        try {
+            Path resolved = current.toRealPath();
+            for (Path segment : missingSegments) {
+                resolved = resolved.resolve(segment);
+            }
+            return resolved.toString();
+        } catch (IOException ignored) {
+            return path.toString();
+        }
     }
 
     private static Map<String, String> normalizeOptions(Map<String, String> options) {
@@ -526,15 +555,6 @@ public class IncrementalBuildTracker {
         return extracted;
     }
 
-    private static Map<String, Long> readTimestampMap(File file) throws IOException {
-        Properties props = readProperties(file);
-        Map<String, Long> map = new HashMap<>();
-        for (String key : props.stringPropertyNames()) {
-            map.put(key, parseLong(props.getProperty(key), -1L));
-        }
-        return map;
-    }
-
     private static Map<String, String> readStringMap(File file) throws IOException {
         Properties props = readProperties(file);
         Map<String, String> map = new TreeMap<>();
@@ -555,17 +575,6 @@ public class IncrementalBuildTracker {
     private static void writeProperties(File file, Properties props) throws IOException {
         try (OutputStream out = Files.newOutputStream(file.toPath())) {
             props.store(out, null);
-        }
-    }
-
-    private static long parseLong(String value, long defaultValue) {
-        if (value == null) {
-            return defaultValue;
-        }
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException e) {
-            return defaultValue;
         }
     }
 
