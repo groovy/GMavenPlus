@@ -519,7 +519,7 @@ public class GroovyCompilerTest {
             fs.setDirectory(tempFolder.getRoot().getAbsolutePath());
             GroovyDocConfiguration config = new GroovyDocConfiguration(new FileSet[]{fs}, Collections.emptyList(), tempFolder.newFolder("out-" + version));
 
-            compiler.generateGroovyDoc(config);
+            org.junit.Assert.assertFalse(compiler.generateGroovyDocIfSupported(config));
 
             verify(log).warn(contains("requires Apache Ant"));
             verify(classWrangler, never()).getClass("org.codehaus.groovy.tools.groovydoc.GroovyDocTool");
@@ -588,7 +588,7 @@ public class GroovyCompilerTest {
                 tempFolder.newFolder("unsupportedDocOut")
         );
 
-        compiler.generateGroovyDoc(config);
+        org.junit.Assert.assertFalse(compiler.generateGroovyDocIfSupported(config));
 
         verify(log).error(contains("doesn't support GroovyDoc"));
         verify(classWrangler, never()).getClass("org.codehaus.groovy.tools.groovydoc.GroovyDocTool");

@@ -81,6 +81,42 @@ public class GroovyDocReportMojoTest {
     }
 
     @Test
+    public void cachedReportRemainsLinkedAndRestoresMissingIndex() throws Exception {
+        writeSource(sourceDirectory, "Example.groovy");
+        mojo.project.getBuild().setDirectory(temporaryFolder.newFolder("target").getPath());
+        mojo.useIncrementalGroovyDoc = true;
+        mojo.windowTitle = mojo.docTitle = mojo.footer = mojo.header = "";
+        mojo.scope = "public";
+        File index = new File(report.getReportOutputDirectory(), outputDirectoryName() + "/index.html");
+        doCallRealMethod().when(mojo).doGroovyDocGeneration(any(), anyList(), any());
+        doAnswer(invocation -> {
+            Files.createDirectories(index.getParentFile().toPath());
+            Files.write(index.toPath(), new byte[]{1});
+            return true;
+        }).when(mojo).performInProcessGroovyDocGeneration(any());
+        report.generate(null, Locale.ENGLISH);
+        assertTrue(report.canGenerateReport());
+        report.generate(null, Locale.ENGLISH);
+        verify(mojo).performInProcessGroovyDocGeneration(any());
+        Files.delete(index.toPath());
+        report.generate(null, Locale.ENGLISH);
+        verify(mojo, times(2)).performInProcessGroovyDocGeneration(any());
+        assertTrue(index.isFile());
+
+        Files.delete(index.toPath());
+        doReturn(true).when(mojo).performInProcessGroovyDocGeneration(any());
+        for (int i = 0; i < 2; i++) {
+            try {
+                mojo.execute();
+                fail("Expected missing index to invalidate the report");
+            } catch (MojoExecutionException e) {
+                assertTrue(e.getMessage().contains("index.html"));
+            }
+        }
+        verify(mojo, times(4)).performInProcessGroovyDocGeneration(any());
+    }
+
+    @Test
     public void metadataMatchesReportType() {
         assertTrue(report.isExternalReport());
         assertEquals(MavenReport.CATEGORY_PROJECT_REPORTS, report.getCategoryName());

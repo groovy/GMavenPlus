@@ -103,12 +103,12 @@ public class ForkedGroovyCompilerTest {
     }
 
     @Test
-    public void testRunDocSuccess() throws IOException {
+    public void testRunDocSkippedWithoutSources() throws IOException {
         File tempFile = temporaryFolder.newFile("doc-config");
         GroovyDocConfiguration config = new GroovyDocConfiguration(new FileSet[0], Collections.emptyList(), temporaryFolder.newFolder());
         serializeConfiguration(config, tempFile);
 
-        assertEquals(0, ForkedGroovyCompiler.run(new String[]{tempFile.getAbsolutePath()}));
+        assertEquals(ForkedGroovyCompiler.GROOVYDOC_SKIPPED, ForkedGroovyCompiler.run(new String[]{tempFile.getAbsolutePath()}));
     }
 
     private void serializeConfiguration(Object config, File file) throws IOException {

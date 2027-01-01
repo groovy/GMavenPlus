@@ -33,7 +33,7 @@ import java.util.zip.CRC32;
 
 /**
  * Tracks inputs, options, classpath digests, and generated outputs per Mojo execution to support
- * module-level incremental compilation and stub generation.
+ * module-level incremental compilation, stub generation, and GroovyDoc.
  *
  * <p>Works as defense in depth alongside {@code AbstractGenerateStubsMojo.resetStubModifiedDates}
  * ({@code 0L} stub timestamps, MGROOVY-187): when enabled, {@code generateStubs} skips regenerating
@@ -53,12 +53,19 @@ public class IncrementalBuildTracker {
 
     private final File statusDirectory;
     private final Log log;
+    private final boolean includeResources;
 
     public IncrementalBuildTracker(File buildDirectory, String pluginArtifactId, String goal, String executionId, Log log) {
         this(buildDirectory, pluginArtifactId, goal, executionId, null, log);
     }
 
     public IncrementalBuildTracker(File buildDirectory, String pluginArtifactId, String goal, String executionId, File outputDirectory, Log log) {
+        this(buildDirectory, pluginArtifactId, goal, executionId, outputDirectory, log, false);
+    }
+
+    public IncrementalBuildTracker(File buildDirectory, String pluginArtifactId, String goal, String executionId,
+                                   File outputDirectory, Log log, boolean includeResources) {
+        this.includeResources = includeResources;
         if (buildDirectory != null && pluginArtifactId != null && goal != null && executionId != null) {
             File executionStatusDir = new File(new File(new File(new File(buildDirectory, MAVEN_STATUS_ROOT), pluginArtifactId), goal), executionId);
             this.statusDirectory = outputDirectory != null
@@ -383,7 +390,7 @@ public class IncrementalBuildTracker {
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                     if (attrs.isRegularFile()) {
                         String fileName = file.getFileName().toString();
-                        if (isClassFile(fileName) || isArchiveFile(fileName)) {
+                        if (includeResources || isClassFile(fileName) || isArchiveFile(fileName)) {
                             String relative = directory.relativize(file).toString().replace('\\', '/');
                             entries.put(relative, computeFileFingerprintString(file.toFile()));
                         }

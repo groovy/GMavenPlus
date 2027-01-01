@@ -110,7 +110,7 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
      * Logs the plugin classpath.
      */
     protected void logPluginClasspath() {
-        if (getLog().isDebugEnabled()) {
+        if (pluginArtifacts != null && getLog().isDebugEnabled()) {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < pluginArtifacts.size(); i++) {
                 sb.append(pluginArtifacts.get(i).getFile());
@@ -282,6 +282,17 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
     }
 
     protected IncrementalBuildTracker createIncrementalBuildTracker(File outputDirectory) {
+        String goal = mojoExecution != null && mojoExecution.getMojoDescriptor() != null
+                ? mojoExecution.getMojoDescriptor().getGoal()
+                : getClass().getSimpleName();
+        String executionId = mojoExecution != null && mojoExecution.getExecutionId() != null
+                ? mojoExecution.getExecutionId()
+                : "default";
+        return createIncrementalBuildTracker(outputDirectory, goal, executionId, false);
+    }
+
+    protected IncrementalBuildTracker createIncrementalBuildTracker(File outputDirectory, String goal, String executionId,
+                                                                     boolean includeResources) {
         File buildDirectory = project != null && project.getBuild() != null && project.getBuild().getDirectory() != null
                 ? new File(project.getBuild().getDirectory())
                 : null;
@@ -290,13 +301,7 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
                 : (mojoExecution != null && mojoExecution.getMojoDescriptor() != null && mojoExecution.getMojoDescriptor().getPluginDescriptor() != null
                 ? mojoExecution.getMojoDescriptor().getPluginDescriptor().getArtifactId()
                 : "gmavenplus-plugin");
-        String goal = mojoExecution != null && mojoExecution.getMojoDescriptor() != null
-                ? mojoExecution.getMojoDescriptor().getGoal()
-                : getClass().getSimpleName();
-        String executionId = mojoExecution != null && mojoExecution.getExecutionId() != null
-                ? mojoExecution.getExecutionId()
-                : "default";
-        return new IncrementalBuildTracker(buildDirectory, pluginArtifactId, goal, executionId, outputDirectory, getLog());
+        return new IncrementalBuildTracker(buildDirectory, pluginArtifactId, goal, executionId, outputDirectory, getLog(), includeResources);
     }
 
     protected List<?> getEffectiveIncrementalClasspath(List<?> projectClasspath, IncludeClasspath includeClasspath) {

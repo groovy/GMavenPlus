@@ -18,7 +18,7 @@ Each directory is one user-visible Maven workflow. Keep fixtures flat so they ca
 | `execute-reactor-classpath` | Execute scripts in a reactor | Reactor classpath resolution | Cross-module script execution |
 | `console-default` | Launch Groovy Console with a script | Swing console launch and Maven-context injection | Console script proof output |
 | `shell-default` | Launch Groovy Shell over stdin | Interactive shell invocation and Maven-context injection | Shell script proof output |
-| `groovydoc-main-and-jar` | Generate main GroovyDoc and JAR (Groovy, Java, and extra source roots) | Attached documentation artifact and Java source-root discovery | Documentation JAR entries for Groovy and Java roots |
+| `groovydoc-main-and-jar` | Generate main GroovyDoc and JAR (Groovy, Java, and extra source roots) | Attached documentation artifact and Java source-root discovery | Documentation JAR entries for Groovy and Java roots across two incremental builds |
 | `groovydoc-test-and-test-jar` | Generate test GroovyDoc and JAR | Test documentation lifecycle | Generated test documentation |
 | `groovydoc-report-direct` | Invoke GroovyDoc report goals directly | Direct report goal invocation | Generated main/test report output |
 | `groovydoc-report-site` | Generate GroovyDoc Maven Site reports | Maven Site reporting integration | Site links and generated HTML |
