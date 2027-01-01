@@ -15,7 +15,7 @@ import org.codehaus.gmavenplus.util.IncrementalBuildTracker;
 
 import java.io.File;
 import java.net.MalformedURLException;
-import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
@@ -281,7 +281,7 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
         }
     }
 
-    protected IncrementalBuildTracker createIncrementalBuildTracker() {
+    protected IncrementalBuildTracker createIncrementalBuildTracker(File outputDirectory) {
         File buildDirectory = project != null && project.getBuild() != null && project.getBuild().getDirectory() != null
                 ? new File(project.getBuild().getDirectory())
                 : null;
@@ -296,12 +296,27 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
         String executionId = mojoExecution != null && mojoExecution.getExecutionId() != null
                 ? mojoExecution.getExecutionId()
                 : "default";
-        return new IncrementalBuildTracker(buildDirectory, pluginArtifactId, goal, executionId, getLog());
+        return new IncrementalBuildTracker(buildDirectory, pluginArtifactId, goal, executionId, outputDirectory, getLog());
     }
 
-    protected Long getBuildStartTimeMillis() {
-        Date startTime = session != null ? session.getStartTime() : null;
-        return startTime != null ? startTime.getTime() : null;
+    protected List<?> getEffectiveIncrementalClasspath(List<?> projectClasspath, IncludeClasspath includeClasspath) {
+        List<Object> effectiveClasspath = new ArrayList<>();
+        if (!IncludeClasspath.PLUGIN_ONLY.equals(includeClasspath) && projectClasspath != null) {
+            effectiveClasspath.addAll(projectClasspath);
+        }
+        if (IncludeClasspath.PLUGIN_ONLY.equals(includeClasspath) || IncludeClasspath.PROJECT_AND_PLUGIN.equals(includeClasspath)) {
+            List<Artifact> resolvedPluginArtifacts = pluginArtifacts != null
+                    ? pluginArtifacts
+                    : (pluginDescriptor != null ? pluginDescriptor.getArtifacts() : null);
+            if (resolvedPluginArtifacts != null) {
+                for (Artifact artifact : resolvedPluginArtifacts) {
+                    if (artifact != null && artifact.getFile() != null) {
+                        effectiveClasspath.add(artifact.getFile());
+                    }
+                }
+            }
+        }
+        return effectiveClasspath;
     }
 
 }

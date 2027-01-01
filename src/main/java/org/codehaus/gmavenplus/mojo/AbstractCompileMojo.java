@@ -215,7 +215,7 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
     @SuppressWarnings({"rawtypes"})
     protected synchronized void doCompile(final Set<File> sources, final List classpath, final File compileOutputDirectory)
             throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException, MalformedURLException {
-        IncrementalBuildTracker tracker = createIncrementalBuildTracker();
+        IncrementalBuildTracker tracker = createIncrementalBuildTracker(compileOutputDirectory);
         if (!useIncrementalCompilation) {
             tracker.clearState();
             tracker = null;
@@ -231,17 +231,17 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
         String resolvedTargetBytecode = resolveTargetBytecode(targetBytecode);
         Toolchain toolchain = toolchainManager != null ? toolchainManager.getToolchainFromBuildContext("jdk", session) : null;
         Map<String, String> compileOptions = buildCompileOptions(resolvedTargetBytecode, toolchain);
+        List<?> effectiveClasspath = getEffectiveIncrementalClasspath(classpath, includeClasspath);
         Map<String, IncrementalBuildTracker.FileFingerprint> filesBeforeBuild = Collections.emptyMap();
         if (tracker != null) {
             String cause = tracker.detectRebuildCause(
                     sources,
-                    classpath,
+                    effectiveClasspath,
                     compileOutputDirectory,
                     Collections.emptySet(),
                     true,
                     configScript,
-                    compileOptions,
-                    getBuildStartTimeMillis());
+                    compileOptions);
             if (cause == null) {
                 getLog().info("Nothing to compile - all classes are up to date.");
                 return;
@@ -276,7 +276,7 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
         if (tracker != null) {
             tracker.recordRebuildSuccess(
                     sources,
-                    classpath,
+                    effectiveClasspath,
                     compileOutputDirectory,
                     Collections.emptySet(),
                     filesBeforeBuild,

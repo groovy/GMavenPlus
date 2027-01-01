@@ -55,14 +55,14 @@ public class IncrementalBuildTrackerTest {
         Map<String, String> options = defaultOptions();
 
         assertEquals("missing incremental build state",
-                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options, null));
+                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options));
 
         Map<String, IncrementalBuildTracker.FileFingerprint> before = tracker.prepareForRebuild(outputDirectory);
         File generatedClass = new File(outputDirectory, "Example.class");
         Files.write(generatedClass.toPath(), new byte[]{1, 2, 3});
         tracker.recordRebuildSuccess(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), before, null, options);
 
-        assertNull(tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options, null));
+        assertNull(tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options));
     }
 
     @Test
@@ -78,7 +78,7 @@ public class IncrementalBuildTrackerTest {
 
         source.setLastModified(200_000L);
         assertEquals("changed source code",
-                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options, null));
+                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options));
     }
 
     @Test
@@ -94,7 +94,7 @@ public class IncrementalBuildTrackerTest {
 
         Set<File> expandedSources = new LinkedHashSet<>(Arrays.asList(source1, source2));
         assertEquals("added or removed source files",
-                tracker.detectRebuildCause(expandedSources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options, null));
+                tracker.detectRebuildCause(expandedSources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options));
     }
 
     @Test
@@ -110,7 +110,7 @@ public class IncrementalBuildTrackerTest {
         Map<String, String> updatedOptions = defaultOptions();
         updatedOptions.put("targetBytecode", "21");
         assertEquals("changed compiler configuration",
-                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, updatedOptions, null));
+                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, updatedOptions));
     }
 
     @Test
@@ -125,11 +125,11 @@ public class IncrementalBuildTrackerTest {
         Files.write(new File(outputDirectory, "Example.class").toPath(), new byte[]{1});
         tracker.recordRebuildSuccess(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), before, configScript, options);
 
-        assertNull(tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, configScript, options, null));
+        assertNull(tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, configScript, options));
 
         configScript.setLastModified(200_000L);
         assertEquals("changed configuration script",
-                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, configScript, options, null));
+                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, configScript, options));
     }
 
     @Test
@@ -145,7 +145,7 @@ public class IncrementalBuildTrackerTest {
 
         assertTrue(generatedClass.delete());
         assertEquals("missing generated output files",
-                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options, null));
+                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options));
     }
 
     @Test
@@ -174,21 +174,21 @@ public class IncrementalBuildTrackerTest {
         ownClass.setLastModified(now);
         tracker.recordRebuildSuccess(sources, initialClasspath, outputDirectory, Collections.emptySet(), before, null, options);
 
-        assertNull(tracker.detectRebuildCause(sources, initialClasspath, outputDirectory, Collections.emptySet(), true, null, options, now + 5_000L));
+        assertNull(tracker.detectRebuildCause(sources, initialClasspath, outputDirectory, Collections.emptySet(), true, null, options));
 
         List<String> downgradedClasspath = Arrays.asList(outputDirectory.getAbsolutePath(), depJarV1.getAbsolutePath(), otherClassesDir.getAbsolutePath());
         assertEquals("changed dependency",
-                tracker.detectRebuildCause(sources, downgradedClasspath, outputDirectory, Collections.emptySet(), true, null, options, now + 5_000L));
+                tracker.detectRebuildCause(sources, downgradedClasspath, outputDirectory, Collections.emptySet(), true, null, options));
 
         assertTrue(otherClass.delete());
         assertEquals("changed dependency",
-                tracker.detectRebuildCause(sources, initialClasspath, outputDirectory, Collections.emptySet(), true, null, options, now + 5_000L));
+                tracker.detectRebuildCause(sources, initialClasspath, outputDirectory, Collections.emptySet(), true, null, options));
     }
 
     @Test
     public void testIgnoresConfiguredFuturePhaseClasspathDirectoryForStubGeneration() throws Exception {
         File stubsDir = tempFolder.newFolder("stubs");
-        IncrementalBuildTracker stubTracker = new IncrementalBuildTracker(buildDirectory, "gmavenplus-plugin", "generateStubs", "default", log);
+        IncrementalBuildTracker stubTracker = new IncrementalBuildTracker(buildDirectory, "gmavenplus-plugin", "generateStubs", "default", stubsDir, log);
         File source = tempFolder.newFile("Example.groovy");
         Set<File> sources = Collections.singleton(source);
         Map<String, String> options = defaultOptions();
@@ -200,11 +200,11 @@ public class IncrementalBuildTrackerTest {
         stubTracker.recordRebuildSuccess(sources, classpath, stubsDir, ignoredDirs, before, null, options);
 
         Files.write(new File(outputDirectory, "CompiledLaterInBuild.class").toPath(), new byte[]{1, 2, 3});
-        assertNull(stubTracker.detectRebuildCause(sources, classpath, stubsDir, ignoredDirs, false, null, options, System.currentTimeMillis() + 5_000L));
+        assertNull(stubTracker.detectRebuildCause(sources, classpath, stubsDir, ignoredDirs, false, null, options));
     }
 
     @Test
-    public void testDetectsSameModuleJavaClassModifiedInCurrentSessionOrDeleted() throws Exception {
+    public void testDetectsSameModuleJavaClassModifiedAddedOrDeletedBeforeSession() throws Exception {
         long build1Time = System.currentTimeMillis() - 10_000L;
         File javaClass = new File(outputDirectory, "JavaSibling.class");
         Files.write(javaClass.toPath(), new byte[]{7, 7});
@@ -221,27 +221,87 @@ public class IncrementalBuildTrackerTest {
         groovyClass.setLastModified(build1Time);
         tracker.recordRebuildSuccess(sources, classpath, outputDirectory, Collections.emptySet(), before, null, options);
 
-        long session2Start = System.currentTimeMillis() + 5_000L;
-        assertNull(tracker.detectRebuildCause(sources, classpath, outputDirectory, Collections.emptySet(), true, null, options, session2Start));
+        assertNull(tracker.detectRebuildCause(sources, classpath, outputDirectory, Collections.emptySet(), true, null, options));
 
-        javaClass.setLastModified(session2Start + 100L);
+        Files.write(javaClass.toPath(), new byte[]{7, 8, 9});
+        javaClass.setLastModified(build1Time + 500L);
         assertEquals("changed dependency",
-                tracker.detectRebuildCause(sources, classpath, outputDirectory, Collections.emptySet(), true, null, options, session2Start));
+                tracker.detectRebuildCause(sources, classpath, outputDirectory, Collections.emptySet(), true, null, options));
 
+        Files.write(javaClass.toPath(), new byte[]{9, 9});
         javaClass.setLastModified(build1Time);
-        assertNull(tracker.detectRebuildCause(sources, classpath, outputDirectory, Collections.emptySet(), true, null, options, session2Start));
+        assertEquals("changed dependency",
+                tracker.detectRebuildCause(sources, classpath, outputDirectory, Collections.emptySet(), true, null, options));
+
+        Files.write(javaClass.toPath(), new byte[]{7, 7});
+        javaClass.setLastModified(build1Time);
+        assertNull(tracker.detectRebuildCause(sources, classpath, outputDirectory, Collections.emptySet(), true, null, options));
+
+        File addedSibling = new File(outputDirectory, "AddedJavaSibling.class");
+        Files.write(addedSibling.toPath(), new byte[]{1, 2});
+        addedSibling.setLastModified(build1Time);
+        assertEquals("changed dependency",
+                tracker.detectRebuildCause(sources, classpath, outputDirectory, Collections.emptySet(), true, null, options));
+        assertTrue(addedSibling.delete());
 
         assertTrue(javaClass.delete());
         assertEquals("changed dependency",
-                tracker.detectRebuildCause(sources, classpath, outputDirectory, Collections.emptySet(), true, null, options, session2Start));
+                tracker.detectRebuildCause(sources, classpath, outputDirectory, Collections.emptySet(), true, null, options));
     }
 
     @Test
-    public void testPrepareForRebuildDeletesOnlyPreviouslyCreatedGroovyOutputsAndPreservesJavaOutputs() throws Exception {
+    public void testDetectsGeneratedOutputOverwrittenBeforeSessionStart() throws Exception {
+        long build1Time = System.currentTimeMillis() - 10_000L;
+        File source = tempFolder.newFile("GroovyType.groovy");
+        Set<File> sources = Collections.singleton(source);
+        Map<String, String> options = defaultOptions();
+
+        Map<String, IncrementalBuildTracker.FileFingerprint> before = tracker.prepareForRebuild(outputDirectory);
+        File groovyClass = new File(outputDirectory, "GroovyType.class");
+        Files.write(groovyClass.toPath(), "real-groovy-bytecode".getBytes(StandardCharsets.UTF_8));
+        groovyClass.setLastModified(build1Time);
+        tracker.recordRebuildSuccess(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), before, null, options);
+
+        Files.write(groovyClass.toPath(), "stub-bytecode".getBytes(StandardCharsets.UTF_8));
+        groovyClass.setLastModified(build1Time + 500L);
+        assertEquals("modified generated output files",
+                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options));
+    }
+
+    @Test
+    public void testScopesStateAndCleanupToOutputDirectory() throws Exception {
+        File altOutputDirectory = new File(buildDirectory, "alt-classes");
+        altOutputDirectory.mkdirs();
+        File unrelatedClass = new File(altOutputDirectory, "SharedName.class");
+        Files.write(unrelatedClass.toPath(), "unrelated".getBytes(StandardCharsets.UTF_8));
+
+        File source = tempFolder.newFile("SharedName.groovy");
+        Set<File> sources = Collections.singleton(source);
+        Map<String, String> options = defaultOptions();
+
+        IncrementalBuildTracker trackerA = new IncrementalBuildTracker(buildDirectory, "gmavenplus-plugin", "compile", "default", outputDirectory, log);
+        Map<String, IncrementalBuildTracker.FileFingerprint> beforeA = trackerA.prepareForRebuild(outputDirectory);
+        Files.write(new File(outputDirectory, "SharedName.class").toPath(), "groovy-a".getBytes(StandardCharsets.UTF_8));
+        trackerA.recordRebuildSuccess(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), beforeA, null, options);
+
+        IncrementalBuildTracker trackerB = new IncrementalBuildTracker(buildDirectory, "gmavenplus-plugin", "compile", "default", altOutputDirectory, log);
+        assertEquals("missing incremental build state",
+                trackerB.detectRebuildCause(sources, Collections.emptyList(), altOutputDirectory, Collections.emptySet(), true, null, options));
+        trackerB.prepareForRebuild(altOutputDirectory);
+        assertTrue("Unrelated class in alternate output directory must not be deleted", unrelatedClass.isFile());
+
+        tracker.cleanPreviousOutputs(altOutputDirectory);
+        assertTrue("Shared-dir tracker must not delete files from a mismatched output directory", unrelatedClass.isFile());
+    }
+
+    @Test
+    public void testPrepareForRebuildDeletesOnlyPreviouslyCreatedGroovyOutputsAndPreservesJavaOutputsAndUnrelatedEmptyDirs() throws Exception {
         File javaClass = new File(outputDirectory, "com/example/JavaOnly.class");
         javaClass.getParentFile().mkdirs();
         Files.write(javaClass.toPath(), new byte[]{9, 9, 9});
         javaClass.setLastModified(100_000L);
+        File unrelatedEmptyDir = new File(outputDirectory, "resources/empty-dir");
+        unrelatedEmptyDir.mkdirs();
 
         File source = tempFolder.newFile("GroovyTypes.groovy");
         Set<File> sources = Collections.singleton(source);
@@ -259,10 +319,28 @@ public class IncrementalBuildTrackerTest {
         Map<String, IncrementalBuildTracker.FileFingerprint> beforeSecondBuild = tracker.prepareForRebuild(outputDirectory);
 
         assertTrue("Java-compiled class must be preserved", javaClass.isFile());
+        assertTrue("Unrelated empty resource directory must be preserved", unrelatedEmptyDir.isDirectory());
         assertFalse("Previously generated Groovy class A must be deleted", groovyClassA.exists());
         assertFalse("Previously generated Groovy class B must be deleted", groovyClassB.exists());
         assertFalse("Empty package directory from deleted Groovy class should be pruned", groovyClassB.getParentFile().exists());
         assertTrue(beforeSecondBuild.containsKey("com/example/JavaOnly.class"));
+    }
+
+    @Test
+    public void testRecordRebuildSuccessClearsStateWhenBeforeSnapshotFailed() throws Exception {
+        File source = tempFolder.newFile("Example.groovy");
+        Set<File> sources = Collections.singleton(source);
+        Map<String, String> options = defaultOptions();
+
+        File javaClass = new File(outputDirectory, "JavaOnly.class");
+        Files.write(javaClass.toPath(), new byte[]{1, 2});
+
+        tracker.recordRebuildSuccess(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), null, null, options);
+
+        assertEquals("missing incremental build state",
+                tracker.detectRebuildCause(sources, Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, options));
+        tracker.cleanPreviousOutputs(outputDirectory);
+        assertTrue("Java class must not be deleted when snapshot failed", javaClass.isFile());
     }
 
     @Test

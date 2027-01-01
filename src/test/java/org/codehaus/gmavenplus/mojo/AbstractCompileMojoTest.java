@@ -1,11 +1,13 @@
 package org.codehaus.gmavenplus.mojo;
 
+import org.apache.maven.artifact.Artifact;
 import org.apache.maven.model.Build;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugin.descriptor.MojoDescriptor;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.gmavenplus.model.GroovyCompileConfiguration;
+import org.codehaus.gmavenplus.model.IncludeClasspath;
 import org.codehaus.gmavenplus.model.internal.Version;
 import org.codehaus.gmavenplus.util.ClassWrangler;
 import org.junit.Before;
@@ -95,6 +97,62 @@ public class AbstractCompileMojoTest {
         mojo.simulatedOutputs = new String[]{"Always.class"};
 
         mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        assertEquals(2, mojo.compileCount);
+    }
+
+    @Test
+    public void testIncrementalCompilationTracksPluginClasspathForProjectAndPluginMode() throws Exception {
+        File buildDir = tempFolder.newFolder("target-plugin-cp");
+        File classesDir = new File(buildDir, "classes");
+        classesDir.mkdirs();
+        File sourceFile = tempFolder.newFile("PluginDep.groovy");
+        File groovyJar = tempFolder.newFile("groovy-4.0.31.jar");
+        Files.write(groovyJar.toPath(), "jar".getBytes(StandardCharsets.UTF_8));
+        Artifact groovyArtifact = mock(Artifact.class);
+        doReturn(groovyJar).when(groovyArtifact).getFile();
+
+        CountingCompileMojo mojo = createConfiguredCompileMojo(buildDir);
+        mojo.includeClasspath = IncludeClasspath.PROJECT_AND_PLUGIN;
+        mojo.pluginArtifacts = Collections.singletonList(groovyArtifact);
+        mojo.simulatedOutputs = new String[]{"PluginDep.class"};
+
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        assertEquals(1, mojo.compileCount);
+
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        assertEquals(1, mojo.compileCount);
+
+        mojo.pluginArtifacts = Collections.emptyList();
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        assertEquals(2, mojo.compileCount);
+    }
+
+    @Test
+    public void testIncrementalCompilationTracksOnlyPluginClasspathForPluginOnlyMode() throws Exception {
+        File buildDir = tempFolder.newFolder("target-plugin-only");
+        File classesDir = new File(buildDir, "classes");
+        classesDir.mkdirs();
+        File sourceFile = tempFolder.newFile("PluginOnly.groovy");
+        File groovyJar = tempFolder.newFile("groovy-plugin.jar");
+        File projectJar = tempFolder.newFile("project-dep.jar");
+        Files.write(groovyJar.toPath(), "jar".getBytes(StandardCharsets.UTF_8));
+        Files.write(projectJar.toPath(), "proj".getBytes(StandardCharsets.UTF_8));
+        Artifact groovyArtifact = mock(Artifact.class);
+        doReturn(groovyJar).when(groovyArtifact).getFile();
+
+        CountingCompileMojo mojo = createConfiguredCompileMojo(buildDir);
+        mojo.includeClasspath = IncludeClasspath.PLUGIN_ONLY;
+        mojo.pluginArtifacts = Collections.singletonList(groovyArtifact);
+        mojo.simulatedOutputs = new String[]{"PluginOnly.class"};
+
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.singletonList(projectJar.getAbsolutePath()), classesDir);
+        assertEquals(1, mojo.compileCount);
+
+        mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
+        assertEquals(1, mojo.compileCount);
+
+        mojo.pluginArtifacts = Collections.emptyList();
         mojo.doCompile(Collections.singleton(sourceFile), Collections.emptyList(), classesDir);
         assertEquals(2, mojo.compileCount);
     }

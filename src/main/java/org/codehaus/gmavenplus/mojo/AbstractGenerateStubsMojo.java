@@ -159,12 +159,6 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
     @javax.inject.Inject
     protected org.apache.maven.toolchain.ToolchainManager toolchainManager;
 
-    /**
-     * The Maven Session.
-     */
-    @Parameter(defaultValue = "${session}", readonly = true, required = true)
-    protected org.apache.maven.execution.MavenSession session;
-
     protected boolean stubsGenerated = true;
 
     /**
@@ -181,7 +175,7 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
      */
     protected synchronized void doStubGeneration(final Set<File> stubSources, final List<?> classpath, final File outputDirectory) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException, MalformedURLException {
         stubsGenerated = false;
-        IncrementalBuildTracker tracker = createIncrementalBuildTracker();
+        IncrementalBuildTracker tracker = createIncrementalBuildTracker(outputDirectory);
         if (!useIncrementalCompilation) {
             tracker.clearState();
             tracker = null;
@@ -198,17 +192,17 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
         org.apache.maven.toolchain.Toolchain toolchain = toolchainManager != null ? toolchainManager.getToolchainFromBuildContext("jdk", session) : null;
         Map<String, String> stubOptions = buildStubOptions(resolvedTargetBytecode, toolchain);
         Set<File> ignoredClasspathDirectories = getIgnoredClasspathDirectories();
+        List<?> effectiveClasspath = getEffectiveIncrementalClasspath(classpath, includeClasspath);
         Map<String, IncrementalBuildTracker.FileFingerprint> filesBeforeBuild = Collections.emptyMap();
         if (tracker != null) {
             String cause = tracker.detectRebuildCause(
                     stubSources,
-                    classpath,
+                    effectiveClasspath,
                     outputDirectory,
                     ignoredClasspathDirectories,
                     false,
                     null,
-                    stubOptions,
-                    getBuildStartTimeMillis());
+                    stubOptions);
             if (cause == null) {
                 getLog().info("Nothing to generate - all stubs are up to date.");
                 return;
@@ -238,7 +232,7 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
         if (tracker != null) {
             tracker.recordRebuildSuccess(
                     stubSources,
-                    classpath,
+                    effectiveClasspath,
                     outputDirectory,
                     ignoredClasspathDirectories,
                     filesBeforeBuild,

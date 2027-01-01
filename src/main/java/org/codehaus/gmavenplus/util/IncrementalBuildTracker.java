@@ -26,7 +26,6 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.zip.CRC32;
 
 
@@ -38,15 +37,15 @@ import java.util.zip.CRC32;
  * ({@code 0L} stub timestamps, MGROOVY-187): {@code generateStubs} skips regenerating unchanged
  * stubs (leaving existing {@code 0L} stubs intact), {@code 0L} timestamps continue to protect
  * forked {@code generate-sources} lifecycles and {@code -Dmaven.compiler.useIncrementalCompilation=false}
- * builds, and this tracker detects when {@code javac} recompiles stubs into the output directory
- * during the current session so {@code gplus:compile} / {@code gplus:compileTests} overwrite them.
+ * builds, and this tracker detects when {@code javac} recompiles stubs or updates sibling classes
+ * in the output directory so {@code gplus:compile} / {@code gplus:compileTests} overwrite them.
  */
 public class IncrementalBuildTracker {
 
     protected static final String MAVEN_STATUS_ROOT = "maven-status";
     protected static final String INPUT_FILES_FILENAME = "inputFiles.properties";
-    protected static final String CREATED_FILES_FILENAME = "createdFiles.lst";
-    protected static final String SIBLING_CLASSES_FILENAME = "siblingClasses.lst";
+    protected static final String CREATED_FILES_FILENAME = "createdFiles.properties";
+    protected static final String SIBLING_CLASSES_FILENAME = "siblingClasses.properties";
     protected static final String METADATA_FILENAME = "metadata.properties";
     protected static final String OPTIONS_KEY_PREFIX = "option.";
 
@@ -54,8 +53,15 @@ public class IncrementalBuildTracker {
     private final Log log;
 
     public IncrementalBuildTracker(File buildDirectory, String pluginArtifactId, String goal, String executionId, Log log) {
+        this(buildDirectory, pluginArtifactId, goal, executionId, null, log);
+    }
+
+    public IncrementalBuildTracker(File buildDirectory, String pluginArtifactId, String goal, String executionId, File outputDirectory, Log log) {
         if (buildDirectory != null && pluginArtifactId != null && goal != null && executionId != null) {
-            this.statusDirectory = new File(new File(new File(new File(buildDirectory, MAVEN_STATUS_ROOT), pluginArtifactId), goal), executionId);
+            File executionStatusDir = new File(new File(new File(new File(buildDirectory, MAVEN_STATUS_ROOT), pluginArtifactId), goal), executionId);
+            this.statusDirectory = outputDirectory != null
+                    ? new File(executionStatusDir, shortHash(normalizePath(outputDirectory)))
+                    : executionStatusDir;
         } else {
             this.statusDirectory = null;
         }
@@ -73,8 +79,7 @@ public class IncrementalBuildTracker {
             Set<File> ignoredClasspathDirectories,
             boolean watchOutputDirectoryClasses,
             File configScript,
-            Map<String, String> options,
-            Long buildStartTimeMillis) {
+            Map<String, String> options) {
         if (statusDirectory == null) {
             return "missing incremental build metadata";
         }
@@ -87,19 +92,26 @@ public class IncrementalBuildTracker {
         }
 
         Map<String, Long> previousInputs;
-        List<String> createdFiles;
-        List<String> siblingClasses;
+        Map<String, String> createdFiles;
+        Map<String, String> siblingClasses;
         Properties metadata;
         try {
             previousInputs = readTimestampMap(inputFilesFile);
-            createdFiles = Files.readAllLines(createdFilesFile.toPath(), StandardCharsets.UTF_8);
-            siblingClasses = Files.readAllLines(siblingClassesFile.toPath(), StandardCharsets.UTF_8);
+            createdFiles = readStringMap(createdFilesFile);
+            siblingClasses = readStringMap(siblingClassesFile);
             metadata = readProperties(metadataFile);
         } catch (IOException e) {
             if (log != null) {
                 log.warn("Unable to read incremental build state from " + statusDirectory.getAbsolutePath() + "; forcing full rebuild.", e);
             }
             return "unreadable incremental build state";
+        }
+
+        if (outputDirectory == null) {
+            return "missing output directory";
+        }
+        if (!Objects.equals(metadata.getProperty("outputDirectory"), normalizePath(outputDirectory))) {
+            return "changed output directory";
         }
 
         Map<String, String> currentOptions = normalizeOptions(options);
@@ -131,23 +143,29 @@ public class IncrementalBuildTracker {
             }
         }
 
-        if (outputDirectory == null || !outputDirectory.exists()) {
+        if (!outputDirectory.exists()) {
             return "missing output directory";
         }
-        for (String relativePath : createdFiles) {
-            if (!relativePath.isEmpty() && !new File(outputDirectory, relativePath).isFile()) {
+        for (Map.Entry<String, String> entry : createdFiles.entrySet()) {
+            String relativePath = entry.getKey();
+            File outputFile = new File(outputDirectory, relativePath);
+            if (!outputFile.isFile()) {
                 return "missing generated output files";
             }
-        }
-        for (String relativePath : siblingClasses) {
-            if (!relativePath.isEmpty() && !new File(outputDirectory, relativePath).isFile()) {
-                return "changed dependency";
+            try {
+                if (!Objects.equals(entry.getValue(), formatSizeAndCrc32(outputFile.toPath()))) {
+                    return "modified generated output files";
+                }
+            } catch (IOException e) {
+                return "modified generated output files";
             }
         }
 
-        long previousBuildTimestamp = parseLong(metadata.getProperty("buildTimestamp"), -1L);
-        if (watchOutputDirectoryClasses && hasOutputDirectoryModifiedInCurrentSession(outputDirectory, previousBuildTimestamp, buildStartTimeMillis)) {
-            return "changed dependency";
+        if (watchOutputDirectoryClasses) {
+            Map<String, String> currentSiblingClasses = collectSiblingClassFingerprints(outputDirectory, createdFiles.keySet());
+            if (currentSiblingClasses == null || !Objects.equals(siblingClasses, currentSiblingClasses)) {
+                return "changed dependency";
+            }
         }
 
         String previousClasspathDigest = metadata.getProperty("classpathDigest", "");
@@ -165,18 +183,25 @@ public class IncrementalBuildTracker {
         }
         if (outputDirectory != null) {
             File createdFilesFile = new File(statusDirectory, CREATED_FILES_FILENAME);
-            if (createdFilesFile.isFile()) {
+            File metadataFile = new File(statusDirectory, METADATA_FILENAME);
+            if (createdFilesFile.isFile() && metadataFile.isFile()) {
                 try {
-                    List<String> previousOutputs = Files.readAllLines(createdFilesFile.toPath(), StandardCharsets.UTF_8);
-                    for (String relativePath : previousOutputs) {
-                        if (!relativePath.isEmpty()) {
-                            File oldFile = new File(outputDirectory, relativePath);
-                            if (oldFile.isFile() && !oldFile.delete() && log != null) {
-                                log.warn("Unable to delete stale output file " + oldFile.getAbsolutePath() + ".");
+                    Properties metadata = readProperties(metadataFile);
+                    if (Objects.equals(metadata.getProperty("outputDirectory"), normalizePath(outputDirectory))) {
+                        Map<String, String> previousOutputs = readStringMap(createdFilesFile);
+                        for (String relativePath : previousOutputs.keySet()) {
+                            if (!relativePath.isEmpty()) {
+                                File oldFile = new File(outputDirectory, relativePath);
+                                if (oldFile.isFile()) {
+                                    if (oldFile.delete()) {
+                                        pruneEmptyParentDirectories(outputDirectory, oldFile.getParentFile());
+                                    } else if (log != null) {
+                                        log.warn("Unable to delete stale output file " + oldFile.getAbsolutePath() + ".");
+                                    }
+                                }
                             }
                         }
                     }
-                    pruneEmptyDirectories(outputDirectory, outputDirectory);
                 } catch (IOException e) {
                     if (log != null) {
                         log.warn("Unable to clean previous output files listed in " + createdFilesFile.getAbsolutePath() + ".", e);
@@ -200,29 +225,35 @@ public class IncrementalBuildTracker {
             Map<String, FileFingerprint> filesBeforeBuild,
             File configScript,
             Map<String, String> options) {
-        if (statusDirectory == null) {
+        if (statusDirectory == null || outputDirectory == null) {
             return;
         }
-        if (!statusDirectory.exists() && !statusDirectory.mkdirs() && log != null) {
-            log.warn("Unable to create incremental build status directory " + statusDirectory.getAbsolutePath() + ".");
+        if (filesBeforeBuild == null) {
+            clearState();
+            return;
+        }
+        Map<String, FileFingerprint> currentOutputs = snapshotOutputDirectory(outputDirectory);
+        if (currentOutputs == null) {
+            clearState();
+            return;
+        }
+        if (!statusDirectory.exists() && !statusDirectory.mkdirs()) {
+            if (log != null) {
+                log.warn("Unable to create incremental build status directory " + statusDirectory.getAbsolutePath() + ".");
+            }
             return;
         }
 
-        Map<String, FileFingerprint> currentOutputs = snapshotOutputDirectory(outputDirectory);
-        Set<String> createdFiles = new TreeSet<>();
-        Set<String> siblingClasses = new TreeSet<>();
-        long maxOutputTimestamp = System.currentTimeMillis();
+        Properties createdFilesProps = new Properties();
+        Properties siblingClassesProps = new Properties();
         for (Map.Entry<String, FileFingerprint> entry : currentOutputs.entrySet()) {
             String relativePath = entry.getKey();
             FileFingerprint currentFingerprint = entry.getValue();
-            if (currentFingerprint.lastModified > maxOutputTimestamp) {
-                maxOutputTimestamp = currentFingerprint.lastModified;
-            }
-            FileFingerprint beforeFingerprint = filesBeforeBuild != null ? filesBeforeBuild.get(relativePath) : null;
+            FileFingerprint beforeFingerprint = filesBeforeBuild.get(relativePath);
             if (beforeFingerprint == null || !beforeFingerprint.equals(currentFingerprint)) {
-                createdFiles.add(relativePath);
+                createdFilesProps.setProperty(relativePath, currentFingerprint.formatSizeAndCrc32());
             } else if (isClassFile(relativePath)) {
-                siblingClasses.add(relativePath);
+                siblingClassesProps.setProperty(relativePath, currentFingerprint.formatFull());
             }
         }
 
@@ -232,7 +263,7 @@ public class IncrementalBuildTracker {
         }
 
         Properties metadata = new Properties();
-        metadata.setProperty("buildTimestamp", Long.toString(maxOutputTimestamp));
+        metadata.setProperty("outputDirectory", normalizePath(outputDirectory));
         metadata.setProperty("classpathDigest", computeClasspathDigest(classpath, outputDirectory, ignoredClasspathDirectories));
         if (configScript != null) {
             metadata.setProperty("configScript.path", normalizePath(configScript));
@@ -244,10 +275,11 @@ public class IncrementalBuildTracker {
 
         try {
             writeProperties(new File(statusDirectory, INPUT_FILES_FILENAME), inputProps);
-            Files.write(new File(statusDirectory, CREATED_FILES_FILENAME).toPath(), createdFiles, StandardCharsets.UTF_8);
-            Files.write(new File(statusDirectory, SIBLING_CLASSES_FILENAME).toPath(), siblingClasses, StandardCharsets.UTF_8);
+            writeProperties(new File(statusDirectory, CREATED_FILES_FILENAME), createdFilesProps);
+            writeProperties(new File(statusDirectory, SIBLING_CLASSES_FILENAME), siblingClassesProps);
             writeProperties(new File(statusDirectory, METADATA_FILENAME), metadata);
         } catch (IOException e) {
+            clearState();
             if (log != null) {
                 log.warn("Unable to write incremental build state to " + statusDirectory.getAbsolutePath() + ".", e);
             }
@@ -269,34 +301,36 @@ public class IncrementalBuildTracker {
         }
     }
 
-    protected boolean hasOutputDirectoryModifiedInCurrentSession(File outputDirectory, long previousBuildTimestamp, Long buildStartTimeMillis) {
-        if (outputDirectory == null || !outputDirectory.isDirectory() || buildStartTimeMillis == null || previousBuildTimestamp < 0L) {
-            return false;
+    private Map<String, String> collectSiblingClassFingerprints(File outputDirectory, final Set<String> createdFiles) {
+        if (outputDirectory == null || !outputDirectory.isDirectory()) {
+            return Collections.emptyMap();
         }
-        // Filesystems with 1s timestamp granularity can floor mtimes slightly below session startTime.
-        final long effectiveSessionStart = buildStartTimeMillis >= previousBuildTimestamp + 1000L
-                ? (buildStartTimeMillis / 1000L) * 1000L
-                : Math.max(previousBuildTimestamp + 1L, buildStartTimeMillis - 50L);
-        final boolean[] modified = new boolean[]{false};
+        final Map<String, String> siblings = new TreeMap<>();
+        final Path root = outputDirectory.toPath();
         try {
-            Files.walkFileTree(outputDirectory.toPath(), new SimpleFileVisitor<Path>() {
+            Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
                 @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                    if (attrs.isRegularFile() && isClassFile(file.getFileName().toString())
-                            && attrs.lastModifiedTime().toMillis() >= effectiveSessionStart) {
-                        modified[0] = true;
-                        return FileVisitResult.TERMINATE;
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                    if (attrs.isRegularFile() && isClassFile(file.getFileName().toString())) {
+                        String relative = root.relativize(file).toString().replace('\\', '/');
+                        if (!createdFiles.contains(relative)) {
+                            FileFingerprint fp = new FileFingerprint(
+                                    attrs.lastModifiedTime().toMillis(),
+                                    attrs.size(),
+                                    computeCrc32(file));
+                            siblings.put(relative, fp.formatFull());
+                        }
                     }
                     return FileVisitResult.CONTINUE;
                 }
             });
         } catch (IOException e) {
             if (log != null) {
-                log.warn("Unable to inspect output directory " + outputDirectory.getAbsolutePath() + " for class updates.", e);
+                log.warn("Unable to inspect output directory " + outputDirectory.getAbsolutePath() + " for sibling class changes.", e);
             }
-            return true;
+            return null;
         }
-        return modified[0];
+        return siblings;
     }
 
     protected String computeClasspathDigest(List<?> classpath, File outputDirectory, Set<File> ignoredClasspathDirectories) {
@@ -366,7 +400,7 @@ public class IncrementalBuildTracker {
         }
     }
 
-    protected static Map<String, FileFingerprint> snapshotOutputDirectory(File outputDirectory) {
+    protected Map<String, FileFingerprint> snapshotOutputDirectory(File outputDirectory) {
         if (outputDirectory == null || !outputDirectory.isDirectory()) {
             return Collections.emptyMap();
         }
@@ -387,9 +421,16 @@ public class IncrementalBuildTracker {
                 }
             });
         } catch (IOException e) {
-            return Collections.emptyMap();
+            if (log != null) {
+                log.warn("Unable to snapshot output directory " + outputDirectory.getAbsolutePath() + "; skipping incremental state persistence.", e);
+            }
+            return null;
         }
         return snapshot;
+    }
+
+    private static String formatSizeAndCrc32(Path file) throws IOException {
+        return Files.size(file) + ":" + computeCrc32(file);
     }
 
     private static long computeCrc32(Path file) throws IOException {
@@ -413,23 +454,19 @@ public class IncrementalBuildTracker {
         return lower.endsWith(".jar") || lower.endsWith(".zip");
     }
 
-    private static void pruneEmptyDirectories(File rootDirectory, File currentDirectory) {
-        if (currentDirectory == null || !currentDirectory.isDirectory()) {
-            return;
-        }
-        File[] children = currentDirectory.listFiles();
-        if (children != null) {
-            for (File child : children) {
-                if (child.isDirectory()) {
-                    pruneEmptyDirectories(rootDirectory, child);
-                }
+    private static void pruneEmptyParentDirectories(File rootDirectory, File directory) {
+        Path normalizedRoot = rootDirectory.toPath().toAbsolutePath().normalize();
+        File current = directory;
+        while (current != null) {
+            Path normalizedCurrent = current.toPath().toAbsolutePath().normalize();
+            if (normalizedCurrent.equals(normalizedRoot) || !normalizedCurrent.startsWith(normalizedRoot)) {
+                break;
             }
-        }
-        if (!currentDirectory.equals(rootDirectory)) {
-            File[] remaining = currentDirectory.listFiles();
-            if (remaining != null && remaining.length == 0) {
-                currentDirectory.delete();
+            File[] remaining = current.listFiles();
+            if (remaining == null || remaining.length > 0 || !current.delete()) {
+                break;
             }
+            current = current.getParentFile();
         }
     }
 
@@ -455,7 +492,15 @@ public class IncrementalBuildTracker {
     }
 
     private static String normalizePath(File file) {
-        return file.toPath().toAbsolutePath().normalize().toString();
+        Path path = file.toPath();
+        if (Files.exists(path)) {
+            try {
+                return path.toRealPath().toString();
+            } catch (IOException ignored) {
+                // Fall back to lexical normalization when real path resolution fails.
+            }
+        }
+        return path.toAbsolutePath().normalize().toString();
     }
 
     private static Map<String, String> normalizeOptions(Map<String, String> options) {
@@ -490,6 +535,15 @@ public class IncrementalBuildTracker {
         return map;
     }
 
+    private static Map<String, String> readStringMap(File file) throws IOException {
+        Properties props = readProperties(file);
+        Map<String, String> map = new TreeMap<>();
+        for (String key : props.stringPropertyNames()) {
+            map.put(key, props.getProperty(key, ""));
+        }
+        return map;
+    }
+
     private static Properties readProperties(File file) throws IOException {
         Properties props = new Properties();
         try (InputStream in = Files.newInputStream(file.toPath())) {
@@ -513,6 +567,12 @@ public class IncrementalBuildTracker {
         } catch (NumberFormatException e) {
             return defaultValue;
         }
+    }
+
+    private static String shortHash(String value) {
+        MessageDigest digest = newSha256();
+        updateDigest(digest, value);
+        return toHex(digest.digest()).substring(0, 16);
     }
 
     private static MessageDigest newSha256() {
@@ -545,6 +605,14 @@ public class IncrementalBuildTracker {
             this.lastModified = lastModified;
             this.size = size;
             this.crc32 = crc32;
+        }
+
+        String formatSizeAndCrc32() {
+            return size + ":" + crc32;
+        }
+
+        String formatFull() {
+            return size + ":" + lastModified + ":" + crc32;
         }
 
         @Override
