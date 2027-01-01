@@ -11,9 +11,10 @@
     <relativePath>../pom.xml</relativePath>
   </parent>
 
-  <artifactId>gmavenplus-plugin-it-compiledScriptsExecute</artifactId>
+  <artifactId>gmavenplus-plugin-it-execute-compiled-scripts</artifactId>
   <version>testing</version>
   <name>GMavenPlus Plugin Compiled Scripts Execute Test</name>
+  <description>Verifies compiledScripts (file, URL, and inline) are compiled and bound for use by executed scripts.</description>
 
   <dependencies>
     <dependency>

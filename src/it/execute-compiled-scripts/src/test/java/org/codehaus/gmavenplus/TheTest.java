@@ -15,7 +15,7 @@ public class TheTest {
         File output = new File("target/compiledScripts.txt");
         Assert.assertTrue(output.exists());
         try (BufferedReader reader = new BufferedReader(new FileReader(output))) {
-            Assert.assertEquals("project:gmavenplus-plugin-it-compiledScriptsExecute+url-helper", reader.readLine());
+            Assert.assertEquals("project:gmavenplus-plugin-it-execute-compiled-scripts+url-helper", reader.readLine());
         }
     }
 
