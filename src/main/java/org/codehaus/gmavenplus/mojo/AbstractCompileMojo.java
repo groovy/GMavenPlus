@@ -189,7 +189,7 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
      * Whether to check for changes in sources, configuration, and dependencies before compiling, skipping compilation
      * when outputs are up to date and cleaning stale generated classes before rebuilding.
      *
-     * @since 5.2.0
+     * @since 6.0.0
      */
     @Parameter(property = "maven.compiler.useIncrementalCompilation", defaultValue = "true")
     protected boolean useIncrementalCompilation = true;

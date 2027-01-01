@@ -148,7 +148,7 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
      * Whether to check for changes in sources, configuration, and dependencies before generating stubs, skipping stub
      * generation when existing stubs are up to date and cleaning stale stubs before regenerating.
      *
-     * @since 5.2.0
+     * @since 6.0.0
      */
     @Parameter(property = "maven.compiler.useIncrementalCompilation", defaultValue = "true")
     protected boolean useIncrementalCompilation = true;
