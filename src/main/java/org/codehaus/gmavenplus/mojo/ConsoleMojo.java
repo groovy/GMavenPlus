@@ -190,6 +190,8 @@ public class ConsoleMojo extends AbstractToolsMojo {
      */
     @Override
     protected void initializeAnt() {
+        // Intentionally empty: AntBuilder must be created in bindAntBuilder() after Console.run()
+        // redirects System.out/System.err, otherwise Ant output is not captured by the console.
     }
 
     /**
