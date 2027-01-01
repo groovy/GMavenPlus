@@ -229,7 +229,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * The syntax highlighter to use.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter
     protected String syntaxHighlighter;
@@ -237,7 +237,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * The theme to use.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter
     protected String theme;
@@ -245,7 +245,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * Whether to show internal classes.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter(defaultValue = "false")
     protected boolean showInternal;
@@ -253,7 +253,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * Whether to generate an index.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter(defaultValue = "false")
     protected boolean noIndex;
@@ -261,7 +261,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * Whether to generate a deprecated list.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter(defaultValue = "false")
     protected boolean noDeprecatedList;
@@ -269,7 +269,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * Whether to generate a help page.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter(defaultValue = "false")
     protected boolean noHelp;
@@ -277,7 +277,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * Whether to include a timestamp.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter(defaultValue = "false")
     protected boolean noTimestamp;
@@ -285,7 +285,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * Whether to include a version stamp.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter(defaultValue = "false")
     protected boolean noVersionStamp;
@@ -293,7 +293,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * Whether to process scripts.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter(defaultValue = "true")
     protected boolean processScripts = true;
@@ -301,7 +301,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * Whether to include main for scripts.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter(defaultValue = "true")
     protected boolean includeMainForScripts = true;
@@ -309,7 +309,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * The charset to use.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter
     protected String charset;
@@ -317,7 +317,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * The file encoding to use.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter
     protected String fileEncoding;
@@ -325,7 +325,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * Additional stylesheets to include.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter
     protected List<File> addStylesheet;
@@ -333,7 +333,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     /**
      * The pre-language to use.
      *
-     * @since 1.11.0
+     * @since 5.0.0
      */
     @Parameter
     protected String preLanguage;
