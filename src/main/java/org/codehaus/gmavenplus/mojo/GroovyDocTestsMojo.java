@@ -37,7 +37,7 @@ public class GroovyDocTestsMojo extends AbstractGroovyDocMojo {
     /**
      * Whether to include test Java sources in GroovyDoc generation.
      *
-     * @since 1.7
+     * @since 1.7.0
      */
     @Parameter(defaultValue = "true")
     protected boolean testGroovyDocJavaSources;
