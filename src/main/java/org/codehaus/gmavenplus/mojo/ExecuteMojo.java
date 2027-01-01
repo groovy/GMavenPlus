@@ -64,7 +64,7 @@ public class ExecuteMojo extends AbstractToolsMojo {
      * {@link #scripts}. Each value can be a script body, a {@link java.net.URL URL} to a script
      * (local or remote), or a filename.
      *
-     * @since 5.2.0
+     * @since 6.0.0
      */
     @Parameter
     protected Map<String, String> compiledScripts = new LinkedHashMap<>();
