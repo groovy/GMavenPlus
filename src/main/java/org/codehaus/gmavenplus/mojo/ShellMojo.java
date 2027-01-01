@@ -6,7 +6,6 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.codehaus.gmavenplus.model.internal.Version;
-import org.codehaus.gmavenplus.util.NoExitSecurityManager;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -111,17 +110,7 @@ public class ShellMojo extends AbstractToolsMojo {
             return;
         }
 
-        final SecurityManager defaultSecurityManager = System.getSecurityManager();
         try {
-            if (!allowSystemExits) {
-                getLog().warn("JEP 411 deprecated Security Manager in Java 17 for removal. Therefore `allowSystemExits` is also deprecated for removal.");
-                try {
-                    System.setSecurityManager(new NoExitSecurityManager());
-                } catch (UnsupportedOperationException e) {
-                    getLog().warn("Attempted to use Security Manager in a JVM where it's disabled by default. You might try `-Djava.security.manager=allow` to override this.");
-                }
-            }
-
             if (groovyAtLeast(GROOVY_5_0_0_BETA2)) {
                 executeModernShell();
             } else {
@@ -179,14 +168,6 @@ public class ShellMojo extends AbstractToolsMojo {
             throw new MojoExecutionException("Unable to access a method on a Groovy class from classpath.", e);
         } catch (InstantiationException e) {
             throw new MojoExecutionException("Error occurred while instantiating a Groovy class from classpath.", e);
-        } finally {
-            if (!allowSystemExits) {
-                try {
-                    System.setSecurityManager(defaultSecurityManager);
-                } catch (UnsupportedOperationException e) {
-                    getLog().warn("Attempted to use Security Manager in a JVM where it's disabled by default. You might try `-Djava.security.manager=allow` to override this.");
-                }
-            }
         }
     }
 

@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.codehaus.gmavenplus</groupId>
+    <artifactId>gmavenplus-plugin-it-root</artifactId>
+    <version>testing</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>gmavenplus-plugin-it-console-default</artifactId>
+  <version>testing</version>
+  <name>GMavenPlus Plugin Console Test</name>
+
+  <dependencies>
+    <dependency>
+      <groupId>@groovyGroupId@</groupId>
+      <artifactId>groovy</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>@groovyGroupId@</groupId>
+      <artifactId>groovy-console</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>@groovyGroupId@</groupId>
+      <artifactId>groovy-ant</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.ant</groupId>
+      <artifactId>ant</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.gmavenplus</groupId>
+        <artifactId>gmavenplus-plugin</artifactId>
+        <configuration>
+          <consoleScript>${project.basedir}/src/main/groovy/consoleScript.groovy</consoleScript>
+          <scripts>
+            <script><![CDATA[
+              import java.awt.Component
+              import java.awt.Container
+              import java.awt.Frame
+              import javax.swing.JFrame
+              import javax.swing.JMenu
+              import javax.swing.JMenuBar
+              import javax.swing.JMenuItem
+              import javax.swing.SwingUtilities
+              import javax.swing.text.JTextComponent
+
+              File proofFile = new File(project.build.directory, 'console-proof.txt')
+
+              def findTextComponents
+              findTextComponents = { Container container, List<JTextComponent> result ->
+                for (Component child : container.components) {
+                  if (child instanceof JTextComponent) {
+                    result.add(child)
+                  }
+                  if (child instanceof Container) {
+                    findTextComponents(child, result)
+                  }
+                }
+              }
+
+              def findRunMenuItem
+              findRunMenuItem = { JMenu menu ->
+                for (int i = 0; i < menu.itemCount; i++) {
+                  JMenuItem item = menu.getItem(i)
+                  if (item instanceof JMenu) {
+                    JMenuItem nested = findRunMenuItem(item)
+                    if (nested != null) {
+                      return nested
+                    }
+                  } else if (item != null && 'Run' == item.text) {
+                    return item
+                  }
+                }
+                return null
+              }
+
+              Thread driver = new Thread({
+                long deadline = System.currentTimeMillis() + 45_000L
+                JFrame consoleFrame = null
+                try {
+                  while (consoleFrame == null && System.currentTimeMillis() < deadline) {
+                    for (Frame frame : Frame.frames) {
+                      if (frame instanceof JFrame && frame.isShowing() && frame.title?.contains('GroovyConsole')) {
+                        consoleFrame = (JFrame) frame
+                        break
+                      }
+                    }
+                    if (consoleFrame == null) {
+                      Thread.sleep(100L)
+                    }
+                  }
+                  if (consoleFrame == null) {
+                    return
+                  }
+
+                  boolean scriptLoaded = false
+                  while (!scriptLoaded && System.currentTimeMillis() < deadline) {
+                    SwingUtilities.invokeAndWait {
+                      List<JTextComponent> editors = []
+                      findTextComponents(consoleFrame, editors)
+                      scriptLoaded = editors.any { it.text?.contains('console-proof.txt') }
+                    }
+                    if (!scriptLoaded) {
+                      Thread.sleep(100L)
+                    }
+                  }
+                  if (!scriptLoaded) {
+                    return
+                  }
+
+                  SwingUtilities.invokeAndWait {
+                    JMenuBar menuBar = consoleFrame.JMenuBar
+                    if (menuBar != null) {
+                      for (int i = 0; i < menuBar.menuCount; i++) {
+                        JMenu menu = menuBar.getMenu(i)
+                        if (menu != null) {
+                          JMenuItem runItem = findRunMenuItem(menu)
+                          if (runItem != null) {
+                            runItem.doClick()
+                            break
+                          }
+                        }
+                      }
+                    }
+                  }
+
+                  while ((!proofFile.isFile() || proofFile.length() == 0L) && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(100L)
+                  }
+                } finally {
+                  if (consoleFrame != null) {
+                    SwingUtilities.invokeAndWait {
+                      consoleFrame.dispose()
+                    }
+                  }
+                }
+              }, 'console-it-driver')
+              driver.daemon = true
+              driver.start()
+            ]]></script>
+          </scripts>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+</project>

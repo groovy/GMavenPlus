@@ -56,7 +56,17 @@
       </dependency>
       <dependency>
         <groupId>@groovyGroupId@</groupId>
+        <artifactId>groovy-console</artifactId>
+        <version>@groovyVersion@</version>
+      </dependency>
+      <dependency>
+        <groupId>@groovyGroupId@</groupId>
         <artifactId>groovy-groovydoc</artifactId>
+        <version>@groovyVersion@</version>
+      </dependency>
+      <dependency>
+        <groupId>@groovyGroupId@</groupId>
+        <artifactId>groovy-groovysh</artifactId>
         <version>@groovyVersion@</version>
       </dependency>
       <dependency>
