@@ -14,7 +14,7 @@ import java.util.Locale;
 /**
  * Generates a Maven Site report for the main sources.
  *
- * @since 5.1.1
+ * @since 6.0.0
  */
 @Mojo(name = "groovydoc-report", requiresDependencyResolution = ResolutionScope.RUNTIME, threadSafe = true)
 public class GroovyDocReportMojo extends GroovyDocMojo implements MavenReport {
