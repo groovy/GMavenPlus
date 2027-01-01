@@ -11,7 +11,7 @@
     <relativePath>../pom.xml</relativePath>
   </parent>
 
-  <artifactId>gmavenplus-plugin-it-incrementalCompile</artifactId>
+  <artifactId>gmavenplus-plugin-it-compile-incremental</artifactId>
   <version>testing</version>
   <name>GMavenPlus Plugin Incremental Compile Test</name>
   <description>Tests incremental compilation and stub generation across unchanged, Java-modified, and Groovy-modified builds.</description>
