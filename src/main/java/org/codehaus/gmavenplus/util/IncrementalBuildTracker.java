@@ -150,8 +150,8 @@ public class IncrementalBuildTracker {
         }
         for (Map.Entry<String, String> entry : createdFiles.entrySet()) {
             String relativePath = entry.getKey();
-            File outputFile = new File(outputDirectory, relativePath);
-            if (!outputFile.isFile()) {
+            File outputFile = resolveOutput(outputDirectory, relativePath);
+            if (outputFile == null || !outputFile.isFile()) {
                 return "missing generated output files";
             }
             try {
@@ -194,8 +194,8 @@ public class IncrementalBuildTracker {
                         for (Map.Entry<String, String> entry : previousOutputs.entrySet()) {
                             String relativePath = entry.getKey();
                             if (!relativePath.isEmpty()) {
-                                File oldFile = new File(outputDirectory, relativePath);
-                                if (oldFile.isFile() && Objects.equals(entry.getValue(), formatSizeAndCrc32(oldFile.toPath()))) {
+                                File oldFile = resolveOutput(outputDirectory, relativePath);
+                                if (oldFile != null && oldFile.isFile() && Objects.equals(entry.getValue(), formatSizeAndCrc32(oldFile.toPath()))) {
                                     if (oldFile.delete()) {
                                         pruneEmptyParentDirectories(outputDirectory, oldFile.getParentFile());
                                     } else if (log != null) {
@@ -366,7 +366,7 @@ public class IncrementalBuildTracker {
             if (classpathFile.isDirectory()) {
                 updateDigestForClasspathDirectory(digest, normalizedPath);
             } else if (classpathFile.isFile()) {
-                updateDigest(digest, "FILE:" + classpathFile.length() + ":" + getLastModifiedMillis(classpathFile) + "\n");
+                updateDigest(digest, "FILE:" + computeFileFingerprintString(classpathFile) + "\n");
             } else {
                 updateDigest(digest, "MISSING\n");
             }
@@ -385,7 +385,7 @@ public class IncrementalBuildTracker {
                         String fileName = file.getFileName().toString();
                         if (isClassFile(fileName) || isArchiveFile(fileName)) {
                             String relative = directory.relativize(file).toString().replace('\\', '/');
-                            entries.put(relative, attrs.size() + ":" + attrs.lastModifiedTime().toMillis());
+                            entries.put(relative, computeFileFingerprintString(file.toFile()));
                         }
                     }
                     return FileVisitResult.CONTINUE;
@@ -498,11 +498,21 @@ public class IncrementalBuildTracker {
         }
     }
 
-    private static long getLastModifiedMillis(File file) {
+    private static File resolveOutput(File directory, String relativePath) {
         try {
-            return Files.getLastModifiedTime(file.toPath()).toMillis();
-        } catch (IOException e) {
-            return file.lastModified();
+            Path root = directory.toPath().toAbsolutePath().normalize();
+            Path path = root.resolve(relativePath);
+            if (!path.startsWith(root) || !path.equals(path.normalize())) {
+                return null;
+            }
+            for (Path current = path; !current.equals(root); current = current.getParent()) {
+                if (Files.isSymbolicLink(current)) {
+                    return null;
+                }
+            }
+            return path.toFile();
+        } catch (java.nio.file.InvalidPathException e) {
+            return null;
         }
     }
 
@@ -568,6 +578,8 @@ public class IncrementalBuildTracker {
         Properties props = new Properties();
         try (InputStream in = Files.newInputStream(file.toPath())) {
             props.load(in);
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Invalid properties in " + file, e);
         }
         return props;
     }

@@ -48,6 +48,43 @@ public class IncrementalBuildTrackerTest {
     }
 
     @Test
+    public void testInvalidStateCannotRemoveOutsideOutput() throws Exception {
+        File output = new File(outputDirectory, "Example.class");
+        Files.write(output.toPath(), new byte[]{1});
+        tracker.recordRebuildSuccess(Collections.emptySet(), Collections.emptyList(), outputDirectory,
+                Collections.emptySet(), Collections.emptyMap(), null, defaultOptions());
+        File outside = new File(buildDirectory, "Example.class");
+        Files.copy(output.toPath(), outside.toPath());
+        File manifest = new File(tracker.getStatusDirectory(), "createdFiles.properties");
+        String contents = new String(Files.readAllBytes(manifest.toPath()), StandardCharsets.UTF_8);
+        Files.write(manifest.toPath(), contents.replace("Example.class", "../Example.class").getBytes(StandardCharsets.UTF_8));
+        tracker.cleanPreviousOutputs(outputDirectory);
+        assertTrue(outside.isFile());
+
+        tracker.recordRebuildSuccess(Collections.emptySet(), Collections.emptyList(), outputDirectory,
+                Collections.emptySet(), Collections.emptyMap(), null, defaultOptions());
+        Files.write(manifest.toPath(), "bad=\\uZZZZ".getBytes(StandardCharsets.UTF_8));
+        assertEquals("unreadable incremental build state", tracker.detectRebuildCause(Collections.emptySet(),
+                Collections.emptyList(), outputDirectory, Collections.emptySet(), true, null, defaultOptions()));
+        tracker.cleanPreviousOutputs(outputDirectory);
+        assertTrue(output.isFile());
+    }
+
+    @Test
+    public void testDetectsDependencyContentChangesWithPreservedTimestamp() throws Exception {
+        File classes = tempFolder.newFolder("dependency");
+        for (File dependency : Arrays.asList(tempFolder.newFile("lib.jar"), new File(classes, "Other.class"))) {
+            Files.write(dependency.toPath(), new byte[]{1});
+            long modified = dependency.lastModified();
+            List<File> classpath = Collections.singletonList(dependency.getName().endsWith(".jar") ? dependency : classes);
+            String digest = tracker.computeClasspathDigest(classpath, outputDirectory, Collections.emptySet());
+            Files.write(dependency.toPath(), new byte[]{2});
+            assertTrue(dependency.setLastModified(modified));
+            assertFalse(digest.equals(tracker.computeClasspathDigest(classpath, outputDirectory, Collections.emptySet())));
+        }
+    }
+
+    @Test
     public void testFirstRunRequiresRebuildAndSecondRunIsUpToDate() throws Exception {
         File source = tempFolder.newFile("Example.groovy");
         Files.write(source.toPath(), "class Example {}".getBytes(StandardCharsets.UTF_8));
