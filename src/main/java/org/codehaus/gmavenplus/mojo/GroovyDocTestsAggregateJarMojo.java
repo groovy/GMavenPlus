@@ -17,7 +17,7 @@ import java.util.SortedSet;
  * Create an aggregated GroovyDoc jar for the test sources across a multi-module project. Note by default this will
  * also generate the aggregated test GroovyDoc (unless <code>invokeGroovyDoc</code> is <code>false</code>).
  *
- * @since 5.1.1
+ * @since 6.0.0
  */
 @Mojo(name = "groovydocTests-aggregate-jar", defaultPhase = LifecyclePhase.PACKAGE, aggregator = true, requiresDependencyResolution = ResolutionScope.TEST, threadSafe = true)
 public class GroovyDocTestsAggregateJarMojo extends GroovyDocTestsJarMojo {

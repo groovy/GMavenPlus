@@ -15,7 +15,7 @@ import java.util.SortedSet;
 /**
  * Generates aggregated GroovyDoc for the test sources across a multi-module project.
  *
- * @since 5.1.1
+ * @since 6.0.0
  */
 @Mojo(name = "groovydocTests-aggregate", aggregator = true, requiresDependencyResolution = ResolutionScope.TEST, threadSafe = true)
 public class GroovyDocTestsAggregateMojo extends GroovyDocTestsMojo {

@@ -15,7 +15,7 @@ import java.util.SortedSet;
 /**
  * Generates aggregated GroovyDoc for the main sources across a multi-module project.
  *
- * @since 5.1.1
+ * @since 6.0.0
  */
 @Mojo(name = "groovydoc-aggregate", aggregator = true, requiresDependencyResolution = ResolutionScope.RUNTIME, threadSafe = true)
 public class GroovyDocAggregateMojo extends GroovyDocMojo {
