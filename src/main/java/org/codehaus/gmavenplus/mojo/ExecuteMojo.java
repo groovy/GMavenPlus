@@ -73,7 +73,7 @@ public class ExecuteMojo extends AbstractToolsMojo {
      * within them are compiled on demand; individual Groovy source files and URLs are parsed into the shell's
      * classloader before scripts are executed.
      *
-     * @since 5.2.0
+     * @since 6.0.0
      */
     @Parameter(property = "scriptClasspath")
     protected String[] scriptClasspath;
