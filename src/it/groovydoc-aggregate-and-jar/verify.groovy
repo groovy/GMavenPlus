@@ -16,8 +16,8 @@ assert new File(testDocs, 'example/a/ModuleATestGroovy.html').text.contains('Mod
 assert new File(testDocs, 'example/b/ModuleBTestGroovy.html').text.contains('Module B Test Groovy documentation marker')
 assert !new File(testDocs, 'example/a/ModuleAGroovy.html').exists()
 
-File mainJar = new File(basedir, 'target/gmavenplus-plugin-it-aggregateGroovydoc-testing-groovydoc.jar')
-File testJar = new File(basedir, 'target/gmavenplus-plugin-it-aggregateGroovydoc-testing-test-groovydoc.jar')
+File mainJar = new File(basedir, 'target/gmavenplus-plugin-it-groovydoc-aggregate-and-jar-testing-groovydoc.jar')
+File testJar = new File(basedir, 'target/gmavenplus-plugin-it-groovydoc-aggregate-and-jar-testing-test-groovydoc.jar')
 assert mainJar.isFile()
 assert testJar.isFile()
 

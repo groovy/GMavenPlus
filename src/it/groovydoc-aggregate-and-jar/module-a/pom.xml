@@ -5,10 +5,10 @@
   <modelVersion>4.0.0</modelVersion>
   <parent>
     <groupId>org.codehaus.gmavenplus</groupId>
-    <artifactId>gmavenplus-plugin-it-aggregateGroovydoc</artifactId>
+    <artifactId>gmavenplus-plugin-it-groovydoc-aggregate-and-jar</artifactId>
     <version>testing</version>
   </parent>
-  <artifactId>aggregate-module-b</artifactId>
+  <artifactId>aggregate-module-a</artifactId>
   <dependencies>
     <dependency>
       <groupId>@groovyGroupId@</groupId>

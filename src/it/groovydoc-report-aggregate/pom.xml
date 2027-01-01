@@ -9,7 +9,7 @@
     <version>testing</version>
     <relativePath>../pom.xml</relativePath>
   </parent>
-  <artifactId>gmavenplus-plugin-it-siteGroovydocAggregate</artifactId>
+  <artifactId>gmavenplus-plugin-it-groovydoc-report-aggregate</artifactId>
   <name>Aggregated Groovydoc Site Test</name>
   <description>Aggregated Groovydoc reporting through Maven Site.</description>
   <packaging>pom</packaging>
