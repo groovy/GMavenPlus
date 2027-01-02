@@ -3,6 +3,7 @@ package org.codehaus.gmavenplus.mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.codehaus.gmavenplus.model.IncludeClasspath;
 import org.codehaus.gmavenplus.model.internal.Version;
+import org.codehaus.gmavenplus.util.ForkedGroovyCompiler;
 import org.codehaus.gmavenplus.util.GroovyCompiler;
 import org.codehaus.gmavenplus.util.IncrementalBuildTracker;
 
@@ -150,20 +151,14 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
      *
      * @since 6.0.0
      */
-    @Parameter(property = "maven.compiler.useIncrementalCompilation", defaultValue = "true")
-    protected boolean useIncrementalCompilation = true;
+    @Parameter(property = "useIncrementalCompilation", defaultValue = "false")
+    protected boolean useIncrementalCompilation = false;
 
     /**
      * The Maven ToolchainManager.
      */
     @javax.inject.Inject
     protected org.apache.maven.toolchain.ToolchainManager toolchainManager;
-
-    /**
-     * The Maven Session.
-     */
-    @Parameter(defaultValue = "${session}", readonly = true, required = true)
-    protected org.apache.maven.execution.MavenSession session;
 
     protected boolean stubsGenerated = true;
 
@@ -181,7 +176,7 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
      */
     protected synchronized void doStubGeneration(final Set<File> stubSources, final List<?> classpath, final File outputDirectory) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException, MalformedURLException {
         stubsGenerated = false;
-        IncrementalBuildTracker tracker = createIncrementalBuildTracker();
+        IncrementalBuildTracker tracker = createIncrementalBuildTracker(outputDirectory);
         if (!useIncrementalCompilation) {
             tracker.clearState();
             tracker = null;
@@ -196,19 +191,20 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
 
         String resolvedTargetBytecode = resolveTargetBytecode(targetBytecode);
         org.apache.maven.toolchain.Toolchain toolchain = toolchainManager != null ? toolchainManager.getToolchainFromBuildContext("jdk", session) : null;
-        Map<String, String> stubOptions = buildStubOptions(resolvedTargetBytecode, toolchain);
+        String executable = resolveJavaExecutable(toolchain);
+        Map<String, String> stubOptions = buildStubOptions(resolvedTargetBytecode, executable);
         Set<File> ignoredClasspathDirectories = getIgnoredClasspathDirectories();
+        List<?> effectiveClasspath = getEffectiveIncrementalClasspath(classpath, includeClasspath);
         Map<String, IncrementalBuildTracker.FileFingerprint> filesBeforeBuild = Collections.emptyMap();
         if (tracker != null) {
             String cause = tracker.detectRebuildCause(
                     stubSources,
-                    classpath,
+                    effectiveClasspath,
                     outputDirectory,
                     ignoredClasspathDirectories,
                     false,
                     null,
-                    stubOptions,
-                    getBuildStartTimeMillis());
+                    stubOptions);
             if (cause == null) {
                 getLog().info("Nothing to generate - all stubs are up to date.");
                 return;
@@ -227,18 +223,22 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
         configuration.setSourceEncoding(sourceEncoding);
         configuration.setTargetBytecode(resolvedTargetBytecode);
 
-        if (toolchain != null) {
+        boolean generated;
+        if (executable != null) {
             getLog().info("Toolchain in gmavenplus-plugin: " + toolchain);
-            performForkedStubGeneration(configuration, toolchain.findTool("java"));
+            generated = performForkedStubGeneration(configuration, executable);
         } else {
             getLog().info("Performing in-process stub generation");
-            performInProcessStubGeneration(configuration, classpath);
+            generated = performInProcessStubGeneration(configuration, classpath);
         }
 
+        if (!generated) {
+            return;
+        }
         if (tracker != null) {
             tracker.recordRebuildSuccess(
                     stubSources,
-                    classpath,
+                    effectiveClasspath,
                     outputDirectory,
                     ignoredClasspathDirectories,
                     filesBeforeBuild,
@@ -252,7 +252,7 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
         return Collections.emptySet();
     }
 
-    protected Map<String, String> buildStubOptions(String resolvedTargetBytecode, org.apache.maven.toolchain.Toolchain toolchain) {
+    protected Map<String, String> buildStubOptions(String resolvedTargetBytecode, String executable) {
         Map<String, String> options = new LinkedHashMap<>();
         options.put("sourceEncoding", String.valueOf(sourceEncoding));
         options.put("targetBytecode", String.valueOf(resolvedTargetBytecode));
@@ -262,11 +262,11 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
         options.put("warningLevel", Integer.toString(warningLevel));
         options.put("tolerance", Integer.toString(tolerance));
         options.put("includeClasspath", String.valueOf(includeClasspath));
-        options.put("toolchainJava", toolchain != null ? String.valueOf(toolchain.findTool("java")) : "");
+        addJavaOptions(options, executable);
         return options;
     }
 
-    protected void performInProcessStubGeneration(org.codehaus.gmavenplus.model.GroovyStubConfiguration configuration, List<?> classpath) throws MalformedURLException, ClassNotFoundException, InvocationTargetException, InstantiationException, IllegalAccessException {
+    protected boolean performInProcessStubGeneration(org.codehaus.gmavenplus.model.GroovyStubConfiguration configuration, List<?> classpath) throws MalformedURLException, ClassNotFoundException, InvocationTargetException, InstantiationException, IllegalAccessException {
         setupClassWrangler(classpath, includeClasspath);
         logPluginClasspath();
         classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
@@ -274,10 +274,10 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
         // Note: GroovyCompiler handles minGroovyVersion check now in generateStubs
 
         GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
-        compiler.generateStubs(configuration);
+        return compiler.generateStubsIfSupported(configuration);
     }
 
-    protected void performForkedStubGeneration(org.codehaus.gmavenplus.model.GroovyStubConfiguration configuration, String javaExecutable) throws InvocationTargetException {
+    protected boolean performForkedStubGeneration(org.codehaus.gmavenplus.model.GroovyStubConfiguration configuration, String javaExecutable) throws InvocationTargetException {
         try {
             // Write configuration to file
             File configFile = File.createTempFile("groovy-stub-config", ".ser");
@@ -301,10 +301,13 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
             Process process = pb.start();
             int exitCode = process.waitFor();
 
+            if (exitCode == ForkedGroovyCompiler.SKIPPED) {
+                return false;
+            }
             if (exitCode != 0) {
                 throw new InvocationTargetException(new RuntimeException("Forked stub generation failed with exit code " + exitCode));
             }
-
+            return true;
         } catch (java.io.IOException | InterruptedException e) {
             throw new InvocationTargetException(e);
         }

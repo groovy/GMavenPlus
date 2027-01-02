@@ -5,6 +5,12 @@ GMavenPlus is a rewrite of [GMaven](https://github.com/groovy/gmaven), a [Maven]
 
 You should find everything you need to know about its use in the [wiki](https://github.com/groovy/GMavenPlus/wiki). For more information, check out the [Maven site](https://groovy.github.io/GMavenPlus/index.html).
 
+## Incremental compilation and stub generation ##
+
+Set `<useIncrementalCompilation>true</useIncrementalCompilation>` in the GMavenPlus configuration or pass `-DuseIncrementalCompilation=true` to enable module-level incremental compilation and stub generation for main and test sources. The default is false. This switch is independent of the Maven Compiler Plugin's `maven.compiler.useIncrementalCompilation` property.
+
+Run without `clean` to reuse the state under `target/maven-status`. Changes to sources, compiler settings, the selected Java runtime, dependency contents or generated files trigger a full rebuild of the affected execution. Compilation also checks sibling classes so that Java compilation cannot silently replace Groovy output.
+
 ## Groovydoc in Maven Site ##
 
 Configure the Groovydoc reports under `reporting` to generate API documentation and add links to Maven Site's Project Reports page:

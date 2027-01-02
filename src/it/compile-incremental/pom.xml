@@ -41,6 +41,9 @@
               <goal>generateTestStubs</goal>
               <goal>compileTests</goal>
             </goals>
+            <configuration>
+              <useIncrementalCompilation>true</useIncrementalCompilation>
+            </configuration>
           </execution>
         </executions>
       </plugin>

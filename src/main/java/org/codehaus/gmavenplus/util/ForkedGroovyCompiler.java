@@ -19,6 +19,8 @@ import java.util.List;
  */
 public class ForkedGroovyCompiler {
 
+    public static final int SKIPPED = 2;
+
     public static void main(String[] args) {
         int exitCode = run(args);
         if (exitCode != 0) {
@@ -70,9 +72,13 @@ public class ForkedGroovyCompiler {
             GroovyCompiler compiler = new GroovyCompiler(classWrangler, log);
 
             if (configuration instanceof GroovyCompileConfiguration) {
-                compiler.compile((GroovyCompileConfiguration) configuration);
+                if (!compiler.compileIfSupported((GroovyCompileConfiguration) configuration)) {
+                    return SKIPPED;
+                }
             } else if (configuration instanceof GroovyStubConfiguration) {
-                compiler.generateStubs((GroovyStubConfiguration) configuration);
+                if (!compiler.generateStubsIfSupported((GroovyStubConfiguration) configuration)) {
+                    return SKIPPED;
+                }
             } else if (configuration instanceof GroovyDocConfiguration) {
                 compiler.generateGroovyDoc((GroovyDocConfiguration) configuration);
             } else {

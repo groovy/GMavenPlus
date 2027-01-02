@@ -6,6 +6,7 @@ import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.toolchain.Toolchain;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.codehaus.gmavenplus.model.IncludeClasspath;
 import org.codehaus.gmavenplus.model.internal.Version;
@@ -15,8 +16,9 @@ import org.codehaus.gmavenplus.util.IncrementalBuildTracker;
 
 import java.io.File;
 import java.net.MalformedURLException;
-import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 import static java.util.Collections.emptyList;
@@ -281,7 +283,28 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
         }
     }
 
-    protected IncrementalBuildTracker createIncrementalBuildTracker() {
+    protected String resolveJavaExecutable(Toolchain toolchain) {
+        if (toolchain == null) {
+            return null;
+        }
+        String executable = toolchain.findTool("java");
+        if (isBlank(executable)) {
+            getLog().warn("Unable to find 'java' executable for toolchain. Falling back to in-process execution.");
+            return null;
+        }
+        return executable;
+    }
+
+    protected void addJavaOptions(Map<String, String> options, String executable) {
+        if (executable == null) {
+            options.put("javaHome", System.getProperty("java.home"));
+            options.put("javaVersion", System.getProperty("java.version"));
+        } else {
+            options.put("toolchainJava", executable);
+        }
+    }
+
+    protected IncrementalBuildTracker createIncrementalBuildTracker(File outputDirectory) {
         File buildDirectory = project != null && project.getBuild() != null && project.getBuild().getDirectory() != null
                 ? new File(project.getBuild().getDirectory())
                 : null;
@@ -296,12 +319,27 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
         String executionId = mojoExecution != null && mojoExecution.getExecutionId() != null
                 ? mojoExecution.getExecutionId()
                 : "default";
-        return new IncrementalBuildTracker(buildDirectory, pluginArtifactId, goal, executionId, getLog());
+        return new IncrementalBuildTracker(buildDirectory, pluginArtifactId, goal, executionId, outputDirectory, getLog());
     }
 
-    protected Long getBuildStartTimeMillis() {
-        Date startTime = session != null ? session.getStartTime() : null;
-        return startTime != null ? startTime.getTime() : null;
+    protected List<?> getEffectiveIncrementalClasspath(List<?> projectClasspath, IncludeClasspath includeClasspath) {
+        List<Object> effectiveClasspath = new ArrayList<>();
+        if (!IncludeClasspath.PLUGIN_ONLY.equals(includeClasspath) && projectClasspath != null) {
+            effectiveClasspath.addAll(projectClasspath);
+        }
+        if (IncludeClasspath.PLUGIN_ONLY.equals(includeClasspath) || IncludeClasspath.PROJECT_AND_PLUGIN.equals(includeClasspath)) {
+            List<Artifact> resolvedPluginArtifacts = pluginArtifacts != null
+                    ? pluginArtifacts
+                    : (pluginDescriptor != null ? pluginDescriptor.getArtifacts() : null);
+            if (resolvedPluginArtifacts != null) {
+                for (Artifact artifact : resolvedPluginArtifacts) {
+                    if (artifact != null && artifact.getFile() != null) {
+                        effectiveClasspath.add(artifact.getFile());
+                    }
+                }
+            }
+        }
+        return effectiveClasspath;
     }
 
 }

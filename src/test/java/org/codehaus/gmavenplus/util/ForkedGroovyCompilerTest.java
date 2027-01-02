@@ -85,21 +85,21 @@ public class ForkedGroovyCompilerTest {
     }
 
     @Test
-    public void testRunCompileSuccess() throws IOException {
+    public void testRunCompileSkippedWithoutSources() throws IOException {
         File tempFile = temporaryFolder.newFile("compile-config");
         GroovyCompileConfiguration config = new GroovyCompileConfiguration(Collections.emptySet(), Collections.emptyList(), temporaryFolder.newFolder());
         serializeConfiguration(config, tempFile);
 
-        assertEquals(0, ForkedGroovyCompiler.run(new String[]{tempFile.getAbsolutePath()}));
+        assertEquals(ForkedGroovyCompiler.SKIPPED, ForkedGroovyCompiler.run(new String[]{tempFile.getAbsolutePath()}));
     }
 
     @Test
-    public void testRunStubSuccess() throws IOException {
+    public void testRunStubSkippedWithoutSources() throws IOException {
         File tempFile = temporaryFolder.newFile("stub-config");
         GroovyStubConfiguration config = new GroovyStubConfiguration(Collections.emptySet(), Collections.emptyList(), temporaryFolder.newFolder());
         serializeConfiguration(config, tempFile);
 
-        assertEquals(0, ForkedGroovyCompiler.run(new String[]{tempFile.getAbsolutePath()}));
+        assertEquals(ForkedGroovyCompiler.SKIPPED, ForkedGroovyCompiler.run(new String[]{tempFile.getAbsolutePath()}));
     }
 
     @Test

@@ -571,7 +571,9 @@ public class GroovyCompilerTest {
                 tempFolder.newFolder("compileOut")
         );
 
-        compiler.compile(config);
+        assertFalse(compiler.compileIfSupported(config));
+        assertFalse(compiler.generateStubsIfSupported(new GroovyStubConfiguration(
+                Collections.singleton(src), Collections.emptyList(), tempFolder.newFolder("stubOut"))));
 
         verify(log).error(contains("doesn't support compilation"));
         verify(classWrangler, never()).getClass("org.codehaus.groovy.control.CompilerConfiguration");
@@ -644,7 +646,7 @@ public class GroovyCompilerTest {
             GroovyStubConfiguration config = new GroovyStubConfiguration(stubSources, Collections.emptyList(), outDir);
             config.setTargetBytecode("1.5");
 
-            compiler.generateStubs(config);
+            assertTrue(compiler.generateStubsIfSupported(config));
 
             assertTrue(outDir.isDirectory());
             assertEquals(Integer.valueOf(FakePhases.CONVERSION), FakeLegacyStubEnv.compiledThroughPhase);
