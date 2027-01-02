@@ -354,10 +354,18 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
     }
 
     /**
-     * This is a fix for <a href="http://jira.codehaus.org/browse/MGROOVY-187">...</a>
-     * It modifies the dates of the created stubs to 1/1/1970, ensuring that the Java compiler will not overwrite perfectly
-     * good compiled Groovy just because it has a newer source stub. Basically, this prevents the stubs from causing a
-     * side effect with the Java compiler, but still allows stubs to work with JavaDoc.
+     * Resets the last-modified timestamp of each generated stub to {@code 0L} (1970-01-01) as a fix for MGROOVY-187.
+     * <p>
+     * In joint Java/Groovy builds, {@code maven-compiler-plugin} compiles generated stubs before {@code gplus:compile}
+     * overwrites them with real Groovy bytecode. Without resetting stub timestamps, forked {@code generate-sources}
+     * lifecycles (such as {@code source:jar} or {@code javadoc:javadoc}) or non-clean builds with incremental
+     * compilation disabled can make regenerated stubs appear newer than existing compiled Groovy {@code .class} files,
+     * causing {@code javac} to overwrite them with stub bytecode that throws
+     * {@code java.lang.InternalError: Stubbed method}. Keeping stubs at {@code 0L} also avoids unnecessary full
+     * {@code javac} rebuilds on Groovy-only edits while leaving stubs available for clean builds and Javadoc.
+     * <p>
+     * Trade-off: changing a Groovy method signature referenced by Java without modifying any {@code .java} file or
+     * adding/removing a stub file will not trigger {@code maven-compiler-plugin} on a non-clean build.
      *
      * @param stubs the files on which to reset the modified date
      * @see IncrementalBuildTracker
