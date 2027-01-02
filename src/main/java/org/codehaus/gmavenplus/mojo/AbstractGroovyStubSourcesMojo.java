@@ -41,7 +41,7 @@ public abstract class AbstractGroovyStubSourcesMojo extends AbstractGroovySource
             project.getClass().getMethod(sourceRootScope.getRemovalMethod(), String.class)
                     .invoke(project, sourceDirectory.getAbsolutePath());
         } catch (InvocationTargetException e) {
-            throw new RuntimeException(e.getCause());
+            throw new RuntimeException(unwrapInvocationTargetException(e));
         } catch (NoSuchMethodException e) {
             try {
                 removeMaven4SourceRoot(project, sourceRootScope, sourceDirectory);
@@ -67,8 +67,10 @@ public abstract class AbstractGroovyStubSourcesMojo extends AbstractGroovySource
                 return Objects.equals(id.invoke(scope.invoke(source)), sourceRootScope.getDirectoryName())
                         && Objects.equals(id.invoke(language.invoke(source)), "java")
                         && Objects.equals(directory.invoke(source), path);
-            } catch (IllegalAccessException | InvocationTargetException ex) {
+            } catch (IllegalAccessException ex) {
                 throw new RuntimeException(ex);
+            } catch (InvocationTargetException ex) {
+                throw new RuntimeException(unwrapInvocationTargetException(ex));
             }
         });
     }

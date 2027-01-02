@@ -37,7 +37,7 @@ public class GroovyDocTestsMojo extends AbstractGroovyDocMojo {
     /**
      * Whether to include test Java sources in GroovyDoc generation.
      *
-     * @since 1.7
+     * @since 1.7.0
      */
     @Parameter(defaultValue = "true")
     protected boolean testGroovyDocJavaSources;
@@ -59,7 +59,7 @@ public class GroovyDocTestsMojo extends AbstractGroovyDocMojo {
         } catch (ClassNotFoundException e) {
             throw new MojoExecutionException("Unable to get a Groovy class from classpath (" + e.getMessage() + "). Ensure groovy-groovydoc is on your project or plugin classpath.", e);
         } catch (InvocationTargetException e) {
-            throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", e);
+            throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", unwrapInvocationTargetException(e));
         } catch (InstantiationException e) {
             throw new MojoExecutionException("Error occurred while instantiating a Groovy class from classpath.", e);
         } catch (IllegalAccessException e) {

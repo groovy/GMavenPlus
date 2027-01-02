@@ -11,6 +11,8 @@ import org.apache.maven.shared.model.fileset.FileSet;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
+import java.util.Collections;
+import java.util.Set;
 
 
 /**
@@ -50,15 +52,17 @@ public class GenerateStubsMojo extends AbstractGenerateStubsMojo {
             }
 
             doStubGeneration(getFiles(sources, false), project.getCompileClasspathElements(), stubsOutputDirectory);
-            logGeneratedStubs(stubsOutputDirectory);
-            resetStubModifiedDates(getStubs(stubsOutputDirectory));
+            if (stubsGenerated) {
+                logGeneratedStubs(stubsOutputDirectory);
+                resetStubModifiedDates(getStubs(stubsOutputDirectory));
+            }
 
             // add stubs to project source so the Maven Compiler Plugin can find them
             project.addCompileSourceRoot(stubsOutputDirectory.getAbsolutePath());
         } catch (ClassNotFoundException e) {
             throw new MojoExecutionException("Unable to get a Groovy class from classpath (" + e.getMessage() + "). Do you have Groovy as a compile dependency in your project?", e);
         } catch (InvocationTargetException e) {
-            throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", e);
+            throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", unwrapInvocationTargetException(e));
         } catch (InstantiationException e) {
             throw new MojoExecutionException("Error occurred while instantiating a Groovy class from classpath.", e);
         } catch (IllegalAccessException e) {
@@ -68,6 +72,14 @@ public class GenerateStubsMojo extends AbstractGenerateStubsMojo {
         } catch (MalformedURLException e) {
             throw new MojoExecutionException("Unable to add project compile dependencies to classpath.", e);
         }
+    }
+
+    @Override
+    protected Set<File> getIgnoredClasspathDirectories() {
+        if (project != null && project.getBuild() != null && project.getBuild().getOutputDirectory() != null) {
+            return Collections.singleton(new File(project.getBuild().getOutputDirectory()));
+        }
+        return Collections.emptySet();
     }
 
 }

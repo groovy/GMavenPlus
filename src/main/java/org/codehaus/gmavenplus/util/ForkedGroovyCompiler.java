@@ -6,7 +6,6 @@ import org.codehaus.gmavenplus.model.GroovyCompileConfiguration;
 import org.codehaus.gmavenplus.model.GroovyDocConfiguration;
 import org.codehaus.gmavenplus.model.GroovyStubConfiguration;
 
-import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -20,16 +19,25 @@ import java.util.List;
  */
 public class ForkedGroovyCompiler {
 
+    public static final int SKIPPED = 2;
+
     public static void main(String[] args) {
+        int exitCode = run(args);
+        if (exitCode != 0) {
+            System.exit(exitCode);
+        }
+    }
+
+    static int run(String[] args) {
         if (args.length != 1) {
             System.err.println("Usage: java " + ForkedGroovyCompiler.class.getName() + " <configuration-file>");
-            System.exit(1);
+            return 1;
         }
 
         String configFilePath = args[0];
+        Log log = new SystemStreamLog();
         try (ObjectInputStream ois = new ObjectInputStream(Files.newInputStream(Paths.get(configFilePath)))) {
             Object configuration = ois.readObject();
-            Log log = new SystemStreamLog();
 
             List<?> classpath = Collections.emptyList();
             org.codehaus.gmavenplus.model.IncludeClasspath includeClasspath = null;
@@ -60,21 +68,29 @@ public class ForkedGroovyCompiler {
                 finalClasspath = Collections.emptyList();
             }
 
-            ClassWrangler classWrangler = new ClassWrangler(finalClasspath, parent, log);
-            GroovyCompiler compiler = new GroovyCompiler(classWrangler, log);
+            try (ClassWrangler classWrangler = new ClassWrangler(finalClasspath, parent, log)) {
+                GroovyCompiler compiler = new GroovyCompiler(classWrangler, log);
 
-            if (configuration instanceof GroovyCompileConfiguration) {
-                compiler.compile((GroovyCompileConfiguration) configuration);
-            } else if (configuration instanceof GroovyStubConfiguration) {
-                compiler.generateStubs((GroovyStubConfiguration) configuration);
-            } else if (configuration instanceof GroovyDocConfiguration) {
-                compiler.generateGroovyDoc((GroovyDocConfiguration) configuration);
-            } else {
-                throw new IllegalArgumentException("Unknown configuration type: " + configuration.getClass().getName());
+                if (configuration instanceof GroovyCompileConfiguration) {
+                    if (!compiler.compileIfSupported((GroovyCompileConfiguration) configuration)) {
+                        return SKIPPED;
+                    }
+                } else if (configuration instanceof GroovyStubConfiguration) {
+                    if (!compiler.generateStubsIfSupported((GroovyStubConfiguration) configuration)) {
+                        return SKIPPED;
+                    }
+                } else if (configuration instanceof GroovyDocConfiguration) {
+                    if (!compiler.generateGroovyDocIfSupported((GroovyDocConfiguration) configuration)) {
+                        return SKIPPED;
+                    }
+                } else {
+                    throw new IllegalArgumentException("Unknown configuration type: " + configuration.getClass().getName());
+                }
             }
-        } catch (IOException | ClassNotFoundException | InstantiationException | IllegalAccessException | java.lang.reflect.InvocationTargetException e) {
-            e.printStackTrace();
-            System.exit(1);
+            return 0;
+        } catch (Exception e) {
+            log.error(e);
+            return 1;
         }
     }
 }

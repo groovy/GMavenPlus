@@ -66,10 +66,16 @@ public class CompileMojoTest {
         compileMojo.execute();
     }
 
-    @Test(expected = MojoExecutionException.class)
+    @Test
     public void testInvocationTargetExceptionThrowsMojoExecutionException() throws Exception {
-        doThrow(new InvocationTargetException(mock(Exception.class), INTENTIONAL_EXCEPTION_MESSAGE)).when(compileMojo).doCompile(anySet(), anyList(), any(File.class));
-        compileMojo.execute();
+        Exception cause = new RuntimeException(INTENTIONAL_EXCEPTION_MESSAGE);
+        doThrow(new InvocationTargetException(cause, INTENTIONAL_EXCEPTION_MESSAGE)).when(compileMojo).doCompile(anySet(), anyList(), any(File.class));
+        try {
+            compileMojo.execute();
+            Assert.fail("Expected MojoExecutionException");
+        } catch (MojoExecutionException e) {
+            Assert.assertSame(cause, e.getCause());
+        }
     }
 
     @Test(expected = MojoExecutionException.class)
@@ -120,7 +126,7 @@ public class CompileMojoTest {
         properties.setProperty("maven.compiler.release", "17");
         properties.setProperty("maven.compiler.target", "11");
         doReturn(properties).when(compileMojo.project).getProperties();
-        doNothing().when(compileMojo).performInProcessCompilation(any(GroovyCompileConfiguration.class), anyList());
+        doReturn(true).when(compileMojo).performInProcessCompilation(any(GroovyCompileConfiguration.class), anyList());
 
         compileMojo.doCompile(sources, Collections.emptyList(), mock(File.class));
 

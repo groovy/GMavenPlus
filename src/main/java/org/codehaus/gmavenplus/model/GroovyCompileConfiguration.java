@@ -20,7 +20,6 @@ public class GroovyCompileConfiguration implements Serializable {
     private String groovyVersion;
     private boolean skipBytecodeCheck;
     private boolean debug;
-    private boolean verbose;
     private int warningLevel;
     private int tolerance;
     private boolean invokeDynamic;
@@ -71,14 +70,6 @@ public class GroovyCompileConfiguration implements Serializable {
 
     public void setDebug(boolean debug) {
         this.debug = debug;
-    }
-
-    public boolean isVerbose() {
-        return verbose;
-    }
-
-    public void setVerbose(boolean verbose) {
-        this.verbose = verbose;
     }
 
     public int getWarningLevel() {
