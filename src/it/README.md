@@ -15,6 +15,7 @@ Each directory is one user-visible Maven workflow. Keep fixtures flat so they ca
 | `compile-classpath-isolation` | Reject a polluted classpath | Classloader isolation | Expected Maven failure |
 | `stubs-classpath-isolation` | Reject polluted stub generation classpaths | Stub classloader isolation | Expected Maven failure |
 | `execute-inline-and-file` | Execute inline and file scripts | Script and Maven-context injection | Script assertions and runtime output |
+| `execute-compiled-scripts` | Execute scripts with pre-compiled helper scripts | `compiledScripts` compilation and binding injection | Executed script invokes file, URL, and inline helpers |
 | `execute-reactor-classpath` | Execute scripts in a reactor | Reactor classpath resolution | Cross-module script execution |
 | `execute-script-classpath` | Execute scripts with `scriptClasspath` entries | Directory, file, and URL script classloader loading | Script helper invocation output |
 | `console-default` | Launch Groovy Console with a script | Swing console launch and Maven-context injection | Console script proof output |

@@ -28,8 +28,10 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static org.codehaus.gmavenplus.util.ReflectionUtils.findConstructor;
 import static org.codehaus.gmavenplus.util.ReflectionUtils.findMethod;
@@ -77,6 +79,18 @@ public class ExecuteMojo extends AbstractToolsMojo {
      */
     @Parameter(property = "scriptClasspath")
     protected String[] scriptClasspath;
+
+    /**
+     * Groovy scripts to compile (using <code>GroovyClassLoader.parseClass()</code>), instantiate
+     * (using <code>newInstance()</code>), and bind to properties under the map key name before running
+     * {@link #scripts}. Each value can be a script body, a {@link java.net.URL URL} to a script
+     * (local or remote), or a filename relative to the project base directory.
+     * Compiled scripts share the shell binding, including the Maven properties.
+     *
+     * @since 6.0.0
+     */
+    @Parameter
+    protected Map<String, String> compiledScripts = new LinkedHashMap<>();
 
     /**
      * Whether to continue executing remaining scripts when a script fails.
@@ -177,6 +191,7 @@ public class ExecuteMojo extends AbstractToolsMojo {
                 shellClassLoader = extractGroovyShellClassLoader(groovyShellClass, shell);
 
                 configureScriptClasspath(groovyShellClass, shell);
+                compileScripts(groovyShellClass, shell);
 
                 // run the scripts
                 executeScripts(groovyShellClass, shell);
@@ -493,7 +508,9 @@ public class ExecuteMojo extends AbstractToolsMojo {
 
         for (URL url : sourceUrls) {
             try {
-                parseSourceFromUrl(groovyClassLoaderClass, groovyClassLoader, url);
+                URLConnection connection = openUrlConnection(url);
+                getLog().debug("Parsing Groovy source from " + connection.getURL() + " onto script classpath.");
+                parseSourceFromUrl(groovyClassLoaderClass, groovyClassLoader, connection, sourceNameFromUrl(connection.getURL()));
             } catch (IOException e) {
                 throw new MojoExecutionException("Unable to load Groovy source from URL: " + url, e);
             }
@@ -576,16 +593,8 @@ public class ExecuteMojo extends AbstractToolsMojo {
         return url.toString();
     }
 
-    private void parseSourceFromUrl(final Class<?> groovyClassLoaderClass, final Object groovyClassLoader, final URL url) throws IOException, InvocationTargetException, IllegalAccessException {
-        URLConnection urlConnection = url.openConnection();
-        if (urlConnectionTimeout > 0) {
-            urlConnection.setConnectTimeout(urlConnectionTimeout);
-        }
-        if (urlReadTimeout > 0) {
-            urlConnection.setReadTimeout(urlReadTimeout);
-        }
-        getLog().debug("Parsing Groovy source from " + urlConnection.getURL() + " onto script classpath.");
-        String sourceName = sourceNameFromUrl(urlConnection.getURL());
+    private Class<?> parseSourceFromUrl(final Class<?> groovyClassLoaderClass, final Object groovyClassLoader,
+                                        final URLConnection urlConnection, final String sourceName) throws IOException, InvocationTargetException, IllegalAccessException {
         if (groovyAtLeast(GROOVY_1_7_0)) {
             Method parseClassWithReader = findMethod(groovyClassLoaderClass, "parseClass", Reader.class, String.class);
             BufferedReader reader = null;
@@ -595,7 +604,7 @@ public class ExecuteMojo extends AbstractToolsMojo {
                 } else {
                     reader = new BufferedReader(new InputStreamReader(urlConnection.getInputStream()));
                 }
-                invokeMethod(parseClassWithReader, groovyClassLoader, reader, sourceName);
+                return (Class<?>) invokeMethod(parseClassWithReader, groovyClassLoader, reader, sourceName);
             } finally {
                 FileUtils.closeQuietly(reader);
             }
@@ -607,9 +616,93 @@ public class ExecuteMojo extends AbstractToolsMojo {
                     getLog().warn("Source encoding does not apply to Groovy versions previous to 1.7.0, ignoring.");
                 }
                 inputStream = urlConnection.getInputStream();
-                invokeMethod(parseClassWithStream, groovyClassLoader, inputStream, sourceName);
+                return (Class<?>) invokeMethod(parseClassWithStream, groovyClassLoader, inputStream, sourceName);
             } finally {
                 FileUtils.closeQuietly(inputStream);
+            }
+        }
+    }
+
+    /**
+     * Compiles configured scripts using the shell's GroovyClassLoader, instantiates them, and binds them to properties.
+     *
+     * @param groovyShellClass the groovy.lang.GroovyShell class
+     * @param shell            a groovy.lang.GroovyShell object
+     * @throws ClassNotFoundException    when a Groovy class needed for compilation cannot be found
+     * @throws InvocationTargetException when a reflection invocation needed for script compilation cannot be completed
+     * @throws IllegalAccessException    when a method needed for script compilation cannot be accessed
+     * @throws InstantiationException    when a compiled script class cannot be instantiated
+     * @throws MojoExecutionException    when an exception occurred during script compilation (causes a "BUILD ERROR" message to be displayed)
+     */
+    protected void compileScripts(final Class<?> groovyShellClass, final Object shell) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException, MojoExecutionException {
+        if (compiledScripts == null || compiledScripts.isEmpty()) {
+            return;
+        }
+
+        Class<?> scriptClass = classWrangler.getClass("groovy.lang.Script");
+        Class<?> bindingClass = classWrangler.getClass("groovy.lang.Binding");
+        Object groovyClassLoader = invokeMethod(findMethod(groovyShellClass, "getClassLoader"), shell);
+        Class<?> groovyClassLoaderClass = groovyClassLoader.getClass();
+        Object shellBinding = invokeMethod(findMethod(groovyShellClass, "getContext"), shell);
+        Method setBinding = findMethod(scriptClass, "setBinding", bindingClass);
+        Method setProperty = findMethod(groovyShellClass, "setProperty", String.class, Object.class);
+
+        for (Map.Entry<String, String> entry : compiledScripts.entrySet()) {
+            String name = entry.getKey();
+            String script = entry.getValue();
+            if (name == null || name.trim().isEmpty()) {
+                throw new MojoExecutionException("Compiled script binding name must not be blank.");
+            }
+            if (script == null) {
+                throw new MojoExecutionException("Compiled script for binding '" + name + "' must not be null.");
+            }
+            try {
+                Class<?> parsedClass = parseScript(groovyClassLoaderClass, groovyClassLoader, name, script);
+                Object instance = invokeConstructor(findConstructor(parsedClass));
+                if (scriptClass.isAssignableFrom(parsedClass)) {
+                    invokeMethod(setBinding, instance, shellBinding);
+                }
+                properties.put(name, instance);
+                if (bindPropertiesToSeparateVariables) {
+                    invokeMethod(setProperty, shell, name, instance);
+                }
+            } catch (IOException ioe) {
+                if (continueExecuting) {
+                    getLog().error("An Exception occurred while compiling script '" + name + "'. Continuing to execute remaining scripts.", ioe);
+                } else {
+                    throw new MojoExecutionException("An Exception occurred while compiling script '" + name + "'.", ioe);
+                }
+            }
+        }
+    }
+
+    /**
+     * Parses a Groovy script (from a URL, file path, or inline script body) into a {@link Class}.
+     *
+     * @param groovyClassLoaderClass the groovy.lang.GroovyClassLoader class
+     * @param groovyClassLoader      a groovy.lang.GroovyClassLoader object
+     * @param name                   the binding name for the script
+     * @param script                 the script URL, file path, or inline body
+     * @return the compiled {@link Class}
+     * @throws IOException               when the script cannot be read
+     * @throws InvocationTargetException when a reflection invocation needed for script compilation cannot be completed
+     * @throws IllegalAccessException    when a method needed for script compilation cannot be accessed
+     */
+    protected Class<?> parseScript(final Class<?> groovyClassLoaderClass, final Object groovyClassLoader, final String name, final String script) throws IOException, InvocationTargetException, IllegalAccessException {
+        try {
+            URLConnection connection = openUrlConnection(new URL(script));
+            getLog().info("Compiling Groovy script from " + connection.getURL() + " as '" + name + "'.");
+            return parseSourceFromUrl(groovyClassLoaderClass, groovyClassLoader, connection, name + ".groovy");
+        } catch (MalformedURLException e) {
+            File scriptFile = resolveLocalFile(script);
+            if (scriptFile.isFile()) {
+                getLog().info("Compiling Groovy script from " + scriptFile.getCanonicalPath() + " as '" + name + "'.");
+                Method parseClassFile = findMethod(groovyClassLoaderClass, "parseClass", File.class);
+                return (Class<?>) invokeMethod(parseClassFile, groovyClassLoader, scriptFile);
+            } else {
+                getLog().info("Compiling inline Groovy script as '" + name + "'.");
+                Method parseClassString = findMethod(groovyClassLoaderClass, "parseClass", String.class, String.class);
+                return (Class<?>) invokeMethod(parseClassString, groovyClassLoader, script, name + ".groovy");
             }
         }
     }
@@ -666,13 +759,7 @@ public class ExecuteMojo extends AbstractToolsMojo {
      * @throws IllegalAccessException    when a method needed for script execution cannot be accessed
      */
     protected void executeScriptFromUrl(Class<?> groovyShellClass, Object shell, String script) throws IOException, InvocationTargetException, IllegalAccessException {
-        URLConnection urlConnection = new URL(script).openConnection();
-        if (urlConnectionTimeout > 0) {
-            urlConnection.setConnectTimeout(urlConnectionTimeout);
-        }
-        if (urlReadTimeout > 0) {
-            urlConnection.setReadTimeout(urlReadTimeout);
-        }
+        URLConnection urlConnection = openUrlConnection(new URL(script));
         getLog().info("Running Groovy script from " + urlConnection.getURL() + ".");
         if (groovyAtLeast(GROOVY_1_7_0)) {
             Method evaluateUrlWithReader = findMethod(groovyShellClass, "evaluate", Reader.class);
@@ -700,6 +787,17 @@ public class ExecuteMojo extends AbstractToolsMojo {
                 FileUtils.closeQuietly(inputStream);
             }
         }
+    }
+
+    private URLConnection openUrlConnection(final URL url) throws IOException {
+        URLConnection urlConnection = url.openConnection();
+        if (urlConnectionTimeout > 0) {
+            urlConnection.setConnectTimeout(urlConnectionTimeout);
+        }
+        if (urlReadTimeout > 0) {
+            urlConnection.setReadTimeout(urlReadTimeout);
+        }
+        return urlConnection;
     }
 
 }
