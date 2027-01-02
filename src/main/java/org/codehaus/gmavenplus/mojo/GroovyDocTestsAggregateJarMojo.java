@@ -45,7 +45,7 @@ public class GroovyDocTestsAggregateJarMojo extends GroovyDocTestsJarMojo {
 
     @Override
     public void execute() throws MojoExecutionException {
-        if (!isExecutionRoot()) {
+        if (!isExecutionRoot() || (invokeGroovyDoc && !canGenerateAggregateJar(this::getGroovyDocFiles))) {
             return;
         }
         super.execute();

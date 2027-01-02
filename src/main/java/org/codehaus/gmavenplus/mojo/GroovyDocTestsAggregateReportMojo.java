@@ -1,12 +1,14 @@
 package org.codehaus.gmavenplus.mojo;
 
-import org.apache.maven.artifact.DependencyResolutionRequiredException;
+import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.project.ProjectDependenciesResolver;
 import org.apache.maven.shared.model.fileset.FileSet;
 
+import javax.inject.Inject;
 import java.io.File;
 import java.util.List;
 import java.util.Locale;
@@ -26,6 +28,9 @@ public class GroovyDocTestsAggregateReportMojo extends GroovyDocTestsReportMojo 
     @Parameter(defaultValue = "${reactorProjects}", readonly = true, required = true)
     protected List<MavenProject> reactorProjects;
 
+    @Inject
+    protected ProjectDependenciesResolver projectDependenciesResolver;
+
     @Override
     protected FileSet[] getGroovyDocFilesets() {
         return getAggregateTestFilesets(reactorProjects, testSources, testGroovyDocJavaSources);
@@ -37,8 +42,18 @@ public class GroovyDocTestsAggregateReportMojo extends GroovyDocTestsReportMojo 
     }
 
     @Override
-    protected List<String> getGroovyDocClasspathElements() throws DependencyResolutionRequiredException {
-        return getAggregateTestClasspathElements(reactorProjects);
+    protected List<String> getGroovyDocClasspathElements() throws MojoExecutionException {
+        return getAggregateReportClasspathElements(reactorProjects, projectDependenciesResolver, true);
+    }
+
+    @Override
+    protected String getReportDirectoryName() {
+        return "aggregate-testgapidocs";
+    }
+
+    @Override
+    public String getName(Locale locale) {
+        return "Aggregated Test Groovydoc";
     }
 
     @Override

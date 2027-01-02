@@ -2,7 +2,6 @@ package org.codehaus.gmavenplus.mojo;
 
 import org.apache.maven.model.Build;
 import org.apache.maven.project.MavenProject;
-import org.apache.maven.project.MavenProjectHelper;
 import org.apache.maven.shared.model.fileset.FileSet;
 import org.junit.Before;
 import org.junit.Rule;
@@ -11,6 +10,7 @@ import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
 import org.mockito.ArgumentCaptor;
+import org.mockito.verification.VerificationMode;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -193,61 +193,107 @@ public class GroovyDocAggregateMojoTest {
 
     @Test
     public void aggregateJarSkipsWhenNotExecutionRoot() throws Exception {
-        AbstractGroovyDocMojo jarMojo = testSources
-                ? spy(new GroovyDocTestsAggregateJarMojo())
-                : spy(new GroovyDocAggregateJarMojo());
+        AbstractGroovyDocMojo jarMojo = createAggregateJarMojo(Arrays.asList(rootProject, moduleA, moduleB), true);
         jarMojo.project = moduleA;
-        if (testSources) {
-            ((GroovyDocTestsAggregateJarMojo) jarMojo).reactorProjects = Arrays.asList(rootProject, moduleA, moduleB);
-            ((GroovyDocTestsAggregateJarMojo) jarMojo).invokeGroovyDoc = true;
-        } else {
-            ((GroovyDocAggregateJarMojo) jarMojo).reactorProjects = Arrays.asList(rootProject, moduleA, moduleB);
-            ((GroovyDocAggregateJarMojo) jarMojo).invokeGroovyDoc = true;
-        }
 
         jarMojo.execute();
+
+        verifyAggregateJarArchive(jarMojo, never());
         verify(jarMojo, never()).doGroovyDocGeneration(any(), anyList(), any());
     }
 
     @Test
     public void aggregateJarGeneratesArchiveOnExecutionRoot() throws Exception {
+        AbstractGroovyDocMojo jarMojo = createAggregateJarMojo(Arrays.asList(rootProject, moduleA, moduleB), true);
+
+        jarMojo.execute();
+
+        verify(jarMojo).doGroovyDocGeneration(any(FileSet[].class),
+                eq(Arrays.asList("shared-cp", "module-a-cp", "module-b-cp")), eq(outputDir));
+        verifyAggregateJarArchive(jarMojo, times(1));
+    }
+
+    @Test
+    public void aggregateJarSkipsStaleOutputWhenSourceDirectoriesAreMissing() throws Exception {
+        writeSource(outputDir, "index.html");
+        AbstractGroovyDocMojo jarMojo = createAggregateJarMojo(Collections.singletonList(rootProject), true);
+
+        assertAggregateJarSkipped(jarMojo);
+    }
+
+    @Test
+    public void aggregateJarSkipsStaleOutputWhenNoSourcesMatch() throws Exception {
+        writeSource(outputDir, "index.html");
+        File emptyModuleDir = temporaryFolder.newFolder("root", "empty");
+        File emptySourceDir = new File(emptyModuleDir, "src/" + (testSources ? "test" : "main") + "/groovy");
+        assertTrue(emptySourceDir.mkdirs());
+        writeSource(emptySourceDir, "notes.txt");
+        MavenProject emptyModule = createProject(emptyModuleDir, false, Collections.emptyList());
+        AbstractGroovyDocMojo jarMojo = createAggregateJarMojo(Arrays.asList(rootProject, emptyModule), true);
+
+        assertAggregateJarSkipped(jarMojo);
+    }
+
+    @Test
+    public void aggregateJarSkipsStaleOutputWhenGroovyDocIsSkipped() throws Exception {
+        writeSource(outputDir, "index.html");
+        AbstractGroovyDocMojo jarMojo = createAggregateJarMojo(Arrays.asList(rootProject, moduleA, moduleB), true);
+        jarMojo.skipGroovyDoc = true;
+
+        assertAggregateJarSkipped(jarMojo);
+    }
+
+    @Test
+    public void aggregateJarCanArchiveExistingDocsWithoutInvokingGeneration() throws Exception {
+        writeSource(outputDir, "index.html");
+        AbstractGroovyDocMojo jarMojo = createAggregateJarMojo(Collections.singletonList(rootProject), false);
+        jarMojo.skipGroovyDoc = true;
+
+        jarMojo.execute();
+
+        verifyAggregateJarArchive(jarMojo, times(1));
+        verify(jarMojo, never()).doGroovyDocGeneration(any(), anyList(), any());
+    }
+
+    private void assertAggregateJarSkipped(AbstractGroovyDocMojo jarMojo) throws Exception {
+        jarMojo.execute();
+
+        verifyAggregateJarArchive(jarMojo, never());
+        verify(jarMojo, never()).doGroovyDocGeneration(any(), anyList(), any());
+        assertTrue(new File(outputDir, "index.html").isFile());
+    }
+
+    private AbstractGroovyDocMojo createAggregateJarMojo(List<MavenProject> projects, boolean invokeGroovyDoc) throws Exception {
         File fakeJar = new File(temporaryFolder.getRoot(), "aggregated.jar");
         if (testSources) {
             GroovyDocTestsAggregateJarMojo jarMojo = spy(new GroovyDocTestsAggregateJarMojo());
             jarMojo.project = rootProject;
-            jarMojo.reactorProjects = Arrays.asList(rootProject, moduleA, moduleB);
+            jarMojo.reactorProjects = projects;
             jarMojo.testGroovyDocOutputDirectory = outputDir;
             jarMojo.testGroovyDocJavaSources = true;
-            jarMojo.invokeGroovyDoc = true;
-            jarMojo.attach = false;
+            jarMojo.invokeGroovyDoc = invokeGroovyDoc;
             jarMojo.finalName = "root-1.0";
             doNothing().when(jarMojo).doGroovyDocGeneration(any(FileSet[].class), anyList(), any(File.class));
             doReturn(fakeJar).when(jarMojo).generateArchive(eq(outputDir), anyString());
+            return jarMojo;
+        }
+        GroovyDocAggregateJarMojo jarMojo = spy(new GroovyDocAggregateJarMojo());
+        jarMojo.project = rootProject;
+        jarMojo.reactorProjects = projects;
+        jarMojo.groovyDocOutputDirectory = outputDir;
+        jarMojo.groovyDocJavaSources = true;
+        jarMojo.invokeGroovyDoc = invokeGroovyDoc;
+        jarMojo.finalName = "root-1.0";
+        doNothing().when(jarMojo).doGroovyDocGeneration(any(FileSet[].class), anyList(), any(File.class));
+        doReturn(fakeJar).when(jarMojo).generateArchive(eq(outputDir), anyString());
+        return jarMojo;
+    }
 
-            jarMojo.execute();
-
-            verify(jarMojo).doGroovyDocGeneration(any(FileSet[].class),
-                    eq(Arrays.asList("shared-cp", "module-a-cp", "module-b-cp")),
-                    eq(outputDir));
-            verify(jarMojo).generateArchive(eq(outputDir), anyString());
+    private void verifyAggregateJarArchive(AbstractGroovyDocMojo jarMojo, VerificationMode mode) throws Exception {
+        if (testSources) {
+            verify((GroovyDocTestsAggregateJarMojo) jarMojo, mode).generateArchive(any(), anyString());
         } else {
-            GroovyDocAggregateJarMojo jarMojo = spy(new GroovyDocAggregateJarMojo());
-            jarMojo.project = rootProject;
-            jarMojo.reactorProjects = Arrays.asList(rootProject, moduleA, moduleB);
-            jarMojo.groovyDocOutputDirectory = outputDir;
-            jarMojo.groovyDocJavaSources = true;
-            jarMojo.invokeGroovyDoc = true;
-            jarMojo.attach = false;
-            jarMojo.finalName = "root-1.0";
-            doNothing().when(jarMojo).doGroovyDocGeneration(any(FileSet[].class), anyList(), any(File.class));
-            doReturn(fakeJar).when(jarMojo).generateArchive(eq(outputDir), anyString());
-
-            jarMojo.execute();
-
-            verify(jarMojo).doGroovyDocGeneration(any(FileSet[].class),
-                    eq(Arrays.asList("shared-cp", "module-a-cp", "module-b-cp")),
-                    eq(outputDir));
-            verify(jarMojo).generateArchive(eq(outputDir), anyString());
+            verify((GroovyDocAggregateJarMojo) jarMojo, mode).generateArchive(any(), anyString());
         }
     }
 

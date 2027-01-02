@@ -298,6 +298,11 @@
             version may not match the compilation version -->
             <ignore>org/apache/maven/*</ignore>
             <ignore>org/codehaus/plexus/*</ignore>
+            <ignore>org/eclipse/aether/RepositorySystemSession</ignore>
+            <ignore>org/eclipse/aether/artifact/Artifact</ignore>
+            <ignore>org/eclipse/aether/graph/Dependency</ignore>
+            <ignore>org/eclipse/aether/graph/DependencyFilter</ignore>
+            <ignore>org/eclipse/aether/util/filter/DependencyFilterUtils</ignore>
           </ignores>
         </configuration>
       </plugin>

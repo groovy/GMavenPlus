@@ -13,6 +13,9 @@
   <name>Aggregate Groovydoc Test</name>
   <description>Standalone aggregated Groovydoc and JAR generation across multiple modules.</description>
   <packaging>pom</packaging>
+  <properties>
+    <archiveName>${project.build.finalName}</archiveName>
+  </properties>
   <modules>
     <module>module-a</module>
     <module>module-b</module>
@@ -25,6 +28,7 @@
         <version>@project.version@</version>
         <configuration>
           <docTitle>Aggregated API Documentation</docTitle>
+          <finalName>${archiveName}</finalName>
         </configuration>
       </plugin>
     </plugins>

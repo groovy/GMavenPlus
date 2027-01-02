@@ -42,7 +42,11 @@ public class GroovyDocReportMojo extends GroovyDocMojo implements MavenReport {
 
     @Override
     public String getOutputPath() {
-        return "gapidocs/index";
+        return getReportDirectoryName() + "/index";
+    }
+
+    protected String getReportDirectoryName() {
+        return "gapidocs";
     }
 
     @Override
@@ -86,7 +90,7 @@ public class GroovyDocReportMojo extends GroovyDocMojo implements MavenReport {
         }
         File standaloneOutputDirectory = groovyDocOutputDirectory;
         try {
-            groovyDocOutputDirectory = new File(reportOutputDirectory, "gapidocs");
+            groovyDocOutputDirectory = new File(reportOutputDirectory, getReportDirectoryName());
             super.execute();
             File landingPage = new File(groovyDocOutputDirectory, "index.html");
             if (!landingPage.isFile()) {

@@ -52,7 +52,7 @@ public class GroovyDocMojo extends AbstractGroovyDocMojo {
         return getFiles(sources, groovyDocJavaSources);
     }
 
-    protected List<String> getGroovyDocClasspathElements() throws DependencyResolutionRequiredException {
+    protected List<String> getGroovyDocClasspathElements() throws DependencyResolutionRequiredException, MojoExecutionException {
         return project.getRuntimeClasspathElements();
     }
 

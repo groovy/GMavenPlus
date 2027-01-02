@@ -1,9 +1,15 @@
 package org.codehaus.gmavenplus.mojo;
 
 import org.apache.maven.artifact.Artifact;
+import org.apache.maven.artifact.ArtifactUtils;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
+import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.project.DefaultDependencyResolutionRequest;
+import org.apache.maven.project.DependencyResolutionException;
+import org.apache.maven.project.DependencyResolutionResult;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.project.ProjectDependenciesResolver;
 import org.apache.maven.shared.model.fileset.FileSet;
 import org.apache.maven.shared.model.fileset.util.FileSetManager;
 import org.apache.maven.toolchain.Toolchain;
@@ -16,6 +22,10 @@ import org.codehaus.gmavenplus.model.internal.Version;
 import org.codehaus.gmavenplus.util.ForkedGroovyCompiler;
 import org.codehaus.gmavenplus.util.GroovyCompiler;
 import org.codehaus.gmavenplus.util.IncrementalBuildTracker;
+import org.eclipse.aether.artifact.ArtifactProperties;
+import org.eclipse.aether.graph.Dependency;
+import org.eclipse.aether.util.artifact.JavaScopes;
+import org.eclipse.aether.util.filter.DependencyFilterUtils;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -38,6 +48,8 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 
 /**
@@ -805,6 +817,67 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
             }
         }
         return new ArrayList<>(classpath);
+    }
+
+    protected List<String> getAggregateReportClasspathElements(final List<MavenProject> reactorProjects,
+                                                               final ProjectDependenciesResolver resolver,
+                                                               final boolean testSources) throws MojoExecutionException {
+        List<MavenProject> aggregateProjects = getAggregateProjects(reactorProjects);
+        Set<String> reactorArtifactKeys = aggregateProjects.stream()
+                .map(reactorProject -> ArtifactUtils.key(reactorProject.getGroupId(), reactorProject.getArtifactId(), reactorProject.getVersion()))
+                .collect(Collectors.toSet());
+        Set<String> classpath = new LinkedHashSet<>();
+        for (MavenProject aggregateProject : aggregateProjects) {
+            String testOutputDirectory = aggregateProject.getBuild().getTestOutputDirectory();
+            if (testSources && testOutputDirectory != null) {
+                classpath.add(testOutputDirectory);
+            }
+            String outputDirectory = aggregateProject.getBuild().getOutputDirectory();
+            if (outputDirectory != null) {
+                classpath.add(outputDirectory);
+            }
+            if (aggregateProject.getDependencies().isEmpty()) {
+                continue;
+            }
+
+            DefaultDependencyResolutionRequest request = new DefaultDependencyResolutionRequest(
+                    aggregateProject, session.getRepositorySession());
+            if (!testSources) {
+                request.setResolutionFilter(DependencyFilterUtils.classpathFilter(JavaScopes.RUNTIME));
+            }
+            DependencyResolutionResult result;
+            try {
+                result = resolver.resolve(request);
+            } catch (DependencyResolutionException e) {
+                result = e.getResult();
+                if (result == null || !result.getCollectionErrors().isEmpty() || result.getUnresolvedDependencies().isEmpty()
+                        || !result.getUnresolvedDependencies().stream().allMatch(dependency -> {
+                            org.eclipse.aether.artifact.Artifact artifact = dependency.getArtifact();
+                            return reactorArtifactKeys.contains(ArtifactUtils.key(artifact.getGroupId(), artifact.getArtifactId(), artifact.getVersion()));
+                        })) {
+                    throw new MojoExecutionException("Unable to resolve GroovyDoc dependencies for " + aggregateProject.getId(), e);
+                }
+            }
+            for (Dependency dependency : result.getResolvedDependencies()) {
+                org.eclipse.aether.artifact.Artifact artifact = dependency.getArtifact();
+                if (artifact.getFile() != null && Boolean.parseBoolean(artifact.getProperty(ArtifactProperties.CONSTITUTES_BUILD_PATH, ""))) {
+                    classpath.add(artifact.getFile().getPath());
+                }
+            }
+        }
+        return new ArrayList<>(classpath);
+    }
+
+    protected boolean canGenerateAggregateJar(final Supplier<SortedSet<File>> sources) {
+        if (skipGroovyDoc) {
+            getLog().info("Skipping aggregated GroovyDoc JAR because ${skipGroovydoc} was set to true.");
+            return false;
+        }
+        if (sources.get().isEmpty()) {
+            getLog().info("No matching sources for aggregated GroovyDoc. Skipping JAR creation.");
+            return false;
+        }
+        return true;
     }
 
     private void addExistingFileSets(final List<FileSet> target, final FileSet[] candidates) {

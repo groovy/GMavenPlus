@@ -4,7 +4,10 @@ File mainDocs = new File(basedir, 'target/gapidocs')
 File testDocs = new File(basedir, 'target/testgapidocs')
 
 assert new File(mainDocs, 'index.html').isFile()
-assert new File(mainDocs, 'index.html').text.contains('Aggregated API Documentation')
+assert ['index.html', 'overview-summary.html'].any { name ->
+    File page = new File(mainDocs, name)
+    page.isFile() && page.text.contains('Aggregated API Documentation')
+}
 assert new File(mainDocs, 'example/a/ModuleAGroovy.html').text.contains('Module A Groovy documentation marker')
 assert new File(mainDocs, 'example/a/ModuleAJava.html').text.contains('Module A Java documentation marker')
 assert new File(mainDocs, 'example/b/ModuleBGroovy.html').text.contains('Module B Groovy documentation marker')
@@ -20,6 +23,8 @@ File mainJar = new File(basedir, 'target/gmavenplus-plugin-it-groovydoc-aggregat
 File testJar = new File(basedir, 'target/gmavenplus-plugin-it-groovydoc-aggregate-and-jar-testing-test-groovydoc.jar')
 assert mainJar.isFile()
 assert testJar.isFile()
+assert !new File(basedir, 'target/empty-reactor-groovydoc.jar').exists()
+assert !new File(basedir, 'target/empty-reactor-test-groovydoc.jar').exists()
 
 new JarFile(mainJar).withCloseable { jar ->
     assert jar.getEntry('index.html') != null

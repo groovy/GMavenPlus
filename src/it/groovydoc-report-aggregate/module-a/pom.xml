@@ -9,4 +9,20 @@
     <version>testing</version>
   </parent>
   <artifactId>site-aggregate-module-a</artifactId>
+  <dependencies>
+    <dependency>
+      <groupId>@groovyGroupId@</groupId>
+      <artifactId>groovy</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>@groovyGroupId@</groupId>
+      <artifactId>groovy-groovydoc</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>@groovyGroupId@</groupId>
+      <artifactId>groovy-templates</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+  </dependencies>
 </project>
