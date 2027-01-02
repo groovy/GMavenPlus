@@ -13,7 +13,7 @@
 - Do not add production compile-time dependencies on Groovy APIs; Groovy is supplied by the consuming project at runtime.
 - Use `ClassWrangler`, the existing classloader boundaries, version checks, and reflection helpers to call version-dependent Groovy APIs.
 - Preserve clear exception translation around reflective calls; never replace a compatibility fallback with a hard dependency on one Groovy version.
-- Changes to reflection or compatibility code need focused tests and must pass the Groovy 2.5, 3, 4, and 5 CI matrix in `.github/workflows/ci.yaml`.
+- Changes to reflection or compatibility code need focused tests and must pass the Groovy 2.5, 3, 4, 5.0, 5.1, 6, and 7 CI matrix in `.github/workflows/ci.yaml`.
 - Treat `src/main/java/org/codehaus/gmavenplus/groovyworkarounds` as a compatibility boundary: preserve version guards and their rationale; update focused unit tests and an Invoker test when compiler behavior changes.
 - Treat `src/main/java/org/codehaus/gmavenplus/javaparser` as upstream-derived compatibility code: retain provenance and update related language-level constants and feature mappings together.
 
