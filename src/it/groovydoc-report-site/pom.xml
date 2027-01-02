@@ -10,6 +10,10 @@
   <artifactId>gmavenplus-plugin-it-groovydoc-report-site</artifactId>
   <name>Groovydoc Site Test</name>
   <description>Groovydoc integration through Maven reporting.</description>
+  <packaging>pom</packaging>
+  <modules>
+    <module>child</module>
+  </modules>
 
   <dependencies>
     <dependency>
@@ -42,17 +46,10 @@
         <groupId>org.codehaus.gmavenplus</groupId>
         <artifactId>gmavenplus-plugin</artifactId>
         <version>@project.version@</version>
+        <inherited>false</inherited>
         <configuration>
           <docTitle>Site API documentation</docTitle>
         </configuration>
-        <reportSets>
-          <reportSet>
-            <reports>
-              <report>groovydoc-report</report>
-              <report>groovydocTests-report</report>
-            </reports>
-          </reportSet>
-        </reportSets>
       </plugin>
     </plugins>
   </reporting>

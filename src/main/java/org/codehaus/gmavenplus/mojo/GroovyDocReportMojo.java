@@ -42,7 +42,11 @@ public class GroovyDocReportMojo extends GroovyDocMojo implements MavenReport {
 
     @Override
     public String getOutputPath() {
-        return "gapidocs/index";
+        return getReportDirectoryName() + "/index";
+    }
+
+    protected String getReportDirectoryName() {
+        return "gapidocs";
     }
 
     @Override
@@ -67,7 +71,7 @@ public class GroovyDocReportMojo extends GroovyDocMojo implements MavenReport {
 
     @Override
     public boolean canGenerateReport() {
-        return !skipGroovyDoc && !getFiles(sources, groovyDocJavaSources).isEmpty();
+        return !skipGroovyDoc && !getGroovyDocFiles().isEmpty();
     }
 
     @Override
@@ -86,11 +90,11 @@ public class GroovyDocReportMojo extends GroovyDocMojo implements MavenReport {
         }
         File standaloneOutputDirectory = groovyDocOutputDirectory;
         try {
-            groovyDocOutputDirectory = new File(reportOutputDirectory, "gapidocs");
+            groovyDocOutputDirectory = new File(reportOutputDirectory, getReportDirectoryName());
             super.execute();
             File landingPage = new File(groovyDocOutputDirectory, "index.html");
             if (!landingPage.isFile()) {
-                if (useIncrementalGroovyDoc) {
+                if (useIncrementalGroovyDoc || isAggregateGroovyDoc()) {
                     createIncrementalBuildTracker(landingPage.getParentFile()).cleanPreviousOutputs(landingPage.getParentFile());
                 }
                 throw new MojoExecutionException("Groovydoc report did not generate " + landingPage

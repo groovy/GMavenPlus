@@ -56,6 +56,16 @@ mvn org.codehaus.gmavenplus:gmavenplus-plugin:5.1.1-SNAPSHOT:groovydoc-report
 mvn org.codehaus.gmavenplus:gmavenplus-plugin:5.1.1-SNAPSHOT:groovydocTests-report
 ```
 
+For multi-module projects, use the aggregate goals to generate unified Groovydoc at the execution root across all reactor modules:
+
+- `groovydoc-aggregate` / `groovydocTests-aggregate`: standalone aggregated Groovydoc in the root project's `target/gapidocs` / `target/testgapidocs`.
+- `groovydoc-aggregate-jar` / `groovydocTests-aggregate-jar`: aggregated Groovydoc JARs attached to the root project. By default, these goals skip packaging when generation is disabled or no sources match. Set `invokeGroovyDoc=false` to package existing documentation.
+- `groovydoc-aggregate-report` / `groovydocTests-aggregate-report`: aggregated Maven Site reports generated only at the execution root, in `aggregate-gapidocs/index.html` / `aggregate-testgapidocs/index.html` beneath the site's output directory.
+
+Aggregate goals include distinct classes declared in files with the same relative path in different modules. When you narrow the reactor with `-pl`, the next aggregate generation removes tracked pages for omitted modules, even when incremental generation is disabled. Cleanup preserves untracked files and pages you edited. Run `clean` once if you have stale output from a build that did not track generated files.
+
+The aggregate reports can run alongside the ordinary reports. They resolve Groovy dependencies from the reactor modules, so a parent POM can generate the reports even when only its children declare Groovy. If a child depends on a sibling JAR, run `mvn package site` so Maven can resolve that JAR when building the child's site.
+
 For direct invocation, put plugin options under `build/plugins` or `build/pluginManagement`; Maven does not apply the `reporting` configuration to direct goals.
 
 ---

@@ -16,6 +16,7 @@ public class GroovyDocConfiguration implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private FileSet[] sourceDirectories;
+    private List<String> selectedSources;
     private List<?> classpath;
     private File outputDirectory;
     private IncludeClasspath includeClasspath;
@@ -49,6 +50,18 @@ public class GroovyDocConfiguration implements Serializable {
 
     public FileSet[] getSourceDirectories() {
         return sourceDirectories;
+    }
+
+    public void setSourceDirectories(FileSet[] sourceDirectories) {
+        this.sourceDirectories = sourceDirectories;
+    }
+
+    public List<String> getSelectedSources() {
+        return selectedSources;
+    }
+
+    public void setSelectedSources(List<String> selectedSources) {
+        this.selectedSources = selectedSources;
     }
 
     public List<?> getClasspath() {

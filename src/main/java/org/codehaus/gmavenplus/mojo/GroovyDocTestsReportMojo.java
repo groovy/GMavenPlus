@@ -42,7 +42,11 @@ public class GroovyDocTestsReportMojo extends GroovyDocTestsMojo implements Mave
 
     @Override
     public String getOutputPath() {
-        return "testgapidocs/index";
+        return getReportDirectoryName() + "/index";
+    }
+
+    protected String getReportDirectoryName() {
+        return "testgapidocs";
     }
 
     @Override
@@ -67,7 +71,7 @@ public class GroovyDocTestsReportMojo extends GroovyDocTestsMojo implements Mave
 
     @Override
     public boolean canGenerateReport() {
-        return !skipGroovyDoc && !getTestFiles(testSources, testGroovyDocJavaSources).isEmpty();
+        return !skipGroovyDoc && !getGroovyDocFiles().isEmpty();
     }
 
     @Override
@@ -86,11 +90,11 @@ public class GroovyDocTestsReportMojo extends GroovyDocTestsMojo implements Mave
         }
         File standaloneOutputDirectory = testGroovyDocOutputDirectory;
         try {
-            testGroovyDocOutputDirectory = new File(reportOutputDirectory, "testgapidocs");
+            testGroovyDocOutputDirectory = new File(reportOutputDirectory, getReportDirectoryName());
             super.execute();
             File landingPage = new File(testGroovyDocOutputDirectory, "index.html");
             if (!landingPage.isFile()) {
-                if (useIncrementalGroovyDoc) {
+                if (useIncrementalGroovyDoc || isAggregateGroovyDoc()) {
                     createIncrementalBuildTracker(landingPage.getParentFile()).cleanPreviousOutputs(landingPage.getParentFile());
                 }
                 throw new MojoExecutionException("Groovydoc report did not generate " + landingPage
