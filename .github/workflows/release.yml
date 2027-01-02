@@ -99,6 +99,7 @@ jobs:
             "${signing_profile[@]}" \
             -Darguments="-DrequireGuiTests=true -Dinvoker.streamLogsOnFailures=true" \
             -DreleaseVersion="${RELEASE_VERSION}" \
+            -Dtag="${RELEASE_VERSION}" \
             -DdevelopmentVersion="${NEXT_VERSION}"
 
       - name: Publish to Maven Central
