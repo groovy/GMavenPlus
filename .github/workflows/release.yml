@@ -1,0 +1,117 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      releaseVersion:
+        description: "Release version (e.g. 6.0.0)"
+        required: true
+        type: string
+      nextVersion:
+        description: "Next snapshot version (e.g. 6.0.1-SNAPSHOT)"
+        required: true
+        type: string
+      publishToCentral:
+        description: "Sign and publish from GitHub Actions"
+        default: false
+        type: boolean
+
+defaults:
+  run:
+    shell: 'bash -o errexit -o nounset -o pipefail {0}'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maven-central-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'groovy/GMavenPlus' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check release secrets
+        env:
+          GIT_SSH_KEY: ${{ secrets.GIT_SSH_KEY }}
+          PUBLISH_TO_CENTRAL: ${{ inputs.publishToCentral }}
+          GPG_PRIVATE_KEY: ${{ inputs.publishToCentral && secrets.GPG_PRIVATE_KEY || '' }}
+          GPG_PASSPHRASE: ${{ inputs.publishToCentral && secrets.GPG_PASSPHRASE || '' }}
+          MAVEN_CENTRAL_TOKEN_USER: ${{ inputs.publishToCentral && secrets.MAVEN_CENTRAL_TOKEN_USER || '' }}
+          MAVEN_CENTRAL_TOKEN_PASS: ${{ inputs.publishToCentral && secrets.MAVEN_CENTRAL_TOKEN_PASS || '' }}
+        run: |
+          required_secrets=(GIT_SSH_KEY)
+          if [[ "$PUBLISH_TO_CENTRAL" == true ]]; then
+            required_secrets+=(GPG_PRIVATE_KEY GPG_PASSPHRASE MAVEN_CENTRAL_TOKEN_USER MAVEN_CENTRAL_TOKEN_PASS)
+          fi
+          missing=0
+          for name in "${required_secrets[@]}"; do
+            if [[ -z "${!name}" ]]; then
+              printf '::error::Missing Actions secret %s\n' "$name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.GIT_SSH_KEY }}
+
+      - name: Set up JDKs
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: |
+            17
+            21
+          cache: 'maven'
+          server-id: central
+          server-username: MAVEN_CENTRAL_TOKEN_USER
+          server-password: MAVEN_CENTRAL_TOKEN_PASS
+          gpg-private-key: ${{ inputs.publishToCentral && secrets.GPG_PRIVATE_KEY || '' }}
+          gpg-passphrase: GPG_PASSPHRASE
+
+      - name: Configure Git
+        run: |
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+
+      - name: Generate JDK toolchains
+        run: |
+          ./mvnw org.apache.maven.plugins:maven-toolchains-plugin:3.3.0:generate-jdk-toolchains-xml -Dtoolchain.file=src/it/toolchains.xml
+
+      - name: Prepare and tag release
+        env:
+          RELEASE_VERSION: ${{ inputs.releaseVersion }}
+          NEXT_VERSION: ${{ inputs.nextVersion }}
+          PUBLISH_TO_CENTRAL: ${{ inputs.publishToCentral }}
+          GPG_PASSPHRASE: ${{ inputs.publishToCentral && secrets.GPG_PASSPHRASE || '' }}
+        run: |
+          signing_profile=()
+          if [[ "$PUBLISH_TO_CENTRAL" == true ]]; then
+            signing_profile=(-DpreparationProfiles=sign-artifacts)
+          fi
+          xvfb-run -a ./mvnw --batch-mode --show-version --errors --no-transfer-progress \
+            release:prepare \
+            "${signing_profile[@]}" \
+            -Darguments="-DrequireGuiTests=true -Dinvoker.streamLogsOnFailures=true" \
+            -DreleaseVersion="${RELEASE_VERSION}" \
+            -Dtag="${RELEASE_VERSION}" \
+            -DdevelopmentVersion="${NEXT_VERSION}"
+
+      - name: Publish to Maven Central
+        if: inputs.publishToCentral
+        run: |
+          ./mvnw --batch-mode --show-version --errors --no-transfer-progress \
+            release:perform \
+            -Dgoals=deploy \
+            -DlocalCheckout=true \
+            -DreleaseProfiles=sign-artifacts \
+            -Darguments="-Dinvoker.skip=true"
+        env:
+          MAVEN_CENTRAL_TOKEN_USER: ${{ secrets.MAVEN_CENTRAL_TOKEN_USER }}
+          MAVEN_CENTRAL_TOKEN_PASS: ${{ secrets.MAVEN_CENTRAL_TOKEN_PASS }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
