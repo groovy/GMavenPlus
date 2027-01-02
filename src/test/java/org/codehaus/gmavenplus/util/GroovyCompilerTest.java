@@ -785,9 +785,6 @@ public class GroovyCompilerTest {
         public void setDebug(boolean debug) {
         }
 
-        public void setVerbose(boolean verbose) {
-        }
-
         public void setWarningLevel(int warningLevel) {
         }
 
