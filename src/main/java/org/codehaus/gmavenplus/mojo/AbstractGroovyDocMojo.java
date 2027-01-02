@@ -423,16 +423,20 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
 
     protected void performInProcessGroovyDocGeneration(GroovyDocConfiguration configuration) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException, MalformedURLException {
         setupClassWrangler(configuration.getClasspath(), includeClasspath);
-        classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
-        logPluginClasspath();
+        try {
+            classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
+            logPluginClasspath();
 
-        if (!groovyVersionSupportsAction()) {
-            getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support GroovyDoc. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping GroovyDoc generation.");
-            return;
+            if (!groovyVersionSupportsAction()) {
+                getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support GroovyDoc. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping GroovyDoc generation.");
+                return;
+            }
+
+            GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
+            compiler.generateGroovyDoc(configuration);
+        } finally {
+            closeClassWrangler();
         }
-
-        GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
-        compiler.generateGroovyDoc(configuration);
     }
 
     protected void performForkedGroovyDocGeneration(GroovyDocConfiguration configuration, String javaExecutable) throws InvocationTargetException {

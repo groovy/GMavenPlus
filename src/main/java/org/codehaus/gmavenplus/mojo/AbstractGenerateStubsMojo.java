@@ -268,13 +268,17 @@ public abstract class AbstractGenerateStubsMojo extends AbstractGroovyStubSource
 
     protected boolean performInProcessStubGeneration(org.codehaus.gmavenplus.model.GroovyStubConfiguration configuration, List<?> classpath) throws MalformedURLException, ClassNotFoundException, InvocationTargetException, InstantiationException, IllegalAccessException {
         setupClassWrangler(classpath, includeClasspath);
-        logPluginClasspath();
-        classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
+        try {
+            logPluginClasspath();
+            classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
 
-        // Note: GroovyCompiler handles minGroovyVersion check now in generateStubs
+            // Note: GroovyCompiler handles minGroovyVersion check now in generateStubs
 
-        GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
-        return compiler.generateStubsIfSupported(configuration);
+            GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
+            return compiler.generateStubsIfSupported(configuration);
+        } finally {
+            closeClassWrangler();
+        }
     }
 
     protected boolean performForkedStubGeneration(org.codehaus.gmavenplus.model.GroovyStubConfiguration configuration, String javaExecutable) throws InvocationTargetException {
