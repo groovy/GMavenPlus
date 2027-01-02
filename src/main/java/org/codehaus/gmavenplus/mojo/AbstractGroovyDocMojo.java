@@ -1,16 +1,19 @@
 package org.codehaus.gmavenplus.mojo;
 
+import org.apache.maven.artifact.Artifact;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.shared.model.fileset.FileSet;
+import org.apache.maven.shared.model.fileset.util.FileSetManager;
+import org.apache.maven.toolchain.Toolchain;
 import org.codehaus.gmavenplus.javaparser.LanguageLevel;
+import org.codehaus.gmavenplus.model.GroovyDocConfiguration;
 import org.codehaus.gmavenplus.model.IncludeClasspath;
 import org.codehaus.gmavenplus.model.Link;
 import org.codehaus.gmavenplus.model.Scopes;
 import org.codehaus.gmavenplus.model.internal.Version;
-import org.codehaus.gmavenplus.util.FileUtils;
-
-import org.codehaus.gmavenplus.model.GroovyDocConfiguration;
+import org.codehaus.gmavenplus.util.ForkedGroovyCompiler;
 import org.codehaus.gmavenplus.util.GroovyCompiler;
+import org.codehaus.gmavenplus.util.IncrementalBuildTracker;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -20,10 +23,16 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 
 /**
@@ -345,10 +354,12 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
     protected org.apache.maven.toolchain.ToolchainManager toolchainManager;
 
     /**
-     * The Maven Session.
+     * Skip GroovyDoc generation when module inputs and generated documentation are unchanged.
+     *
+     * @since 6.0.0
      */
-    @Parameter(defaultValue = "${session}", readonly = true, required = true)
-    protected org.apache.maven.execution.MavenSession session;
+    @Parameter(property = "useIncrementalGroovyDoc", defaultValue = "false")
+    protected boolean useIncrementalGroovyDoc;
 
     /**
      * Generates the GroovyDoc for the specified sources.
@@ -379,9 +390,9 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
         configuration.setLinks(links);
 
         configuration.setAttachGroovyDocAnnotation(attachGroovyDocAnnotation);
-        configuration.setDefaultDocTemplates(defaultDocTemplates);
-        configuration.setDefaultPackageTemplates(defaultPackageTemplates);
-        configuration.setDefaultClassTemplates(defaultClassTemplates);
+        configuration.setDefaultDocTemplates(validTemplates(defaultDocTemplates));
+        configuration.setDefaultPackageTemplates(validTemplates(defaultPackageTemplates));
+        configuration.setDefaultClassTemplates(validTemplates(defaultClassTemplates));
         configuration.setGroovyDocToolClass(groovyDocToolClass);
         configuration.setOutputToolClass(outputToolClass);
         configuration.setFileOutputToolClass(fileOutputToolClass);
@@ -393,53 +404,173 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
         configuration.setFooter(footer);
         configuration.setHeader(header);
         configuration.setDisplayAuthor(displayAuthor);
-        configuration.setDisplayAuthor(displayAuthor);
         configuration.setOverviewFile(overviewFile);
         configuration.setLanguageLevel(languageLevel != null ? languageLevel.toString() : null);
 
         configuration.setScope(scope);
         configuration.setPreLanguage(preLanguage);
 
-        org.apache.maven.toolchain.Toolchain toolchain = toolchainManager.getToolchainFromBuildContext("jdk", session);
-        if (toolchain != null) {
-            getLog().info("Toolchain in gmavenplus-plugin: " + toolchain);
-            performForkedGroovyDocGeneration(configuration, toolchain.findTool("java"));
+        Toolchain toolchain = toolchainManager != null
+                ? toolchainManager.getToolchainFromBuildContext("jdk", session) : null;
+        String executable = resolveJavaExecutable(toolchain);
+        IncrementalBuildTracker tracker = createIncrementalBuildTracker(outputDirectory);
+        Set<File> inputs = new HashSet<>();
+        Map<String, String> options = new HashMap<>();
+        List<?> effectiveClasspath = Collections.emptyList();
+        Map<String, IncrementalBuildTracker.FileFingerprint> before = null;
+        if (useIncrementalGroovyDoc) {
+            collectInputs(configuration, executable, inputs, options);
+            effectiveClasspath = getEffectiveIncrementalClasspath(classpath, includeClasspath);
+            String cause = tracker.detectRebuildCause(inputs, effectiveClasspath, outputDirectory,
+                    Collections.emptySet(), false, null, options);
+            if (cause == null) {
+                getLog().info("Skipping GroovyDoc generation - documentation is up to date.");
+                return;
+            }
+            getLog().debug("Regenerating GroovyDoc due to " + cause + ".");
+            before = tracker.prepareForRebuild(outputDirectory);
         } else {
-            getLog().info("Performing in-process GroovyDoc generation");
-            performInProcessGroovyDocGeneration(configuration);
+            tracker.clearState();
         }
 
-        // overwrite stylesheet.css with provided stylesheet (if configured)
-        if (stylesheetFile != null) {
-            copyStylesheet(stylesheetFile, outputDirectory, "stylesheet.css");
+        boolean generated;
+        if (executable != null) {
+            getLog().info("Toolchain in gmavenplus-plugin: " + toolchain);
+            generated = performForkedGroovyDocGeneration(configuration, executable);
+        } else {
+            getLog().info("Performing in-process GroovyDoc generation");
+            generated = performInProcessGroovyDocGeneration(configuration);
         }
-        // copy additional stylesheets
-        if (addStylesheet != null && !addStylesheet.isEmpty()) {
+        if (!generated) {
+            return;
+        }
+        boolean copied = stylesheetFile == null || copyStylesheet(stylesheetFile, outputDirectory, "stylesheet.css");
+        if (addStylesheet != null) {
             for (File file : addStylesheet) {
-                copyStylesheet(file, outputDirectory, file.getName());
+                copied &= copyStylesheet(file, outputDirectory, file.getName());
+            }
+        }
+        if (useIncrementalGroovyDoc && outputDirectory.isDirectory()) {
+            if (copied) {
+                tracker.recordRebuildSuccess(inputs, effectiveClasspath, outputDirectory, Collections.emptySet(), before, null, options);
+            } else {
+                tracker.recordIncompleteOutputs(outputDirectory, before);
             }
         }
     }
 
-    protected void performInProcessGroovyDocGeneration(GroovyDocConfiguration configuration) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException, MalformedURLException {
+    @Override
+    protected IncrementalBuildTracker createIncrementalBuildTracker(File outputDirectory) {
+        return createIncrementalBuildTracker(outputDirectory, "groovydoc", "shared", true);
+    }
+
+    private void collectInputs(GroovyDocConfiguration configuration, String executable,
+                               Set<File> inputs, Map<String, String> options) {
+        FileSetManager manager = new FileSetManager();
+        FileSet[] roots = configuration.getSourceDirectories();
+        List<String> sources = GroovyCompiler.collectGroovyDocSources(roots, manager);
+        for (String source : sources) {
+            options.put("source." + source, "included");
+        }
+        for (int i = 0; i < roots.length; i++) {
+            String directory = roots[i].getDirectory();
+            options.put("root." + i, directory);
+            for (String source : sources) {
+                File file = new File(directory, source);
+                if (file.isFile()) {
+                    inputs.add(file);
+                }
+            }
+            FileSet docs = new FileSet();
+            docs.setDirectory(directory);
+            docs.addInclude("**/package.html");
+            docs.addInclude("**/overview.html");
+            docs.addInclude("**/package-info.java");
+            docs.addInclude("**/package-info.groovy");
+            for (String path : manager.getIncludedFiles(docs)) {
+                inputs.add(new File(directory, path));
+            }
+        }
+        configuration.getDocProperties().forEach((key, value) -> options.put("doc." + key, value.toString()));
+        addJavaOptions(options, executable);
+        options.put("includeClasspath", String.valueOf(includeClasspath));
+        options.put("attachGroovyDocAnnotation", Boolean.toString(attachGroovyDocAnnotation));
+        options.put("languageLevel", configuration.getLanguageLevel());
+        options.put("scope", scope);
+        options.put("preLanguage", preLanguage);
+        options.put("stylesheetEncoding", stylesheetEncoding);
+        options.put("groovyDocToolClass", groovyDocToolClass);
+        options.put("outputToolClass", outputToolClass);
+        options.put("fileOutputToolClass", fileOutputToolClass);
+        options.put("resourceManagerClass", resourceManagerClass);
+        options.put("classpathResourceManagerClass", classpathResourceManagerClass);
+        options.put("linkArgumentClass", linkArgumentClass);
+        if (overviewFile != null) {
+            inputs.add(overviewFile);
+        }
+        if (stylesheetFile != null) {
+            inputs.add(stylesheetFile);
+            options.put("stylesheet", stylesheetFile.getAbsolutePath());
+        }
+        if (addStylesheet != null) {
+            inputs.addAll(addStylesheet);
+            for (int i = 0; i < addStylesheet.size(); i++) {
+                options.put("stylesheet." + i, addStylesheet.get(i).getAbsolutePath());
+            }
+        }
+        if (links != null) {
+            for (int i = 0; i < links.size(); i++) {
+                options.put("href." + i, links.get(i).getHref());
+                options.put("packages." + i, links.get(i).getPackages());
+            }
+        }
+        collectTemplates("docTemplates", configuration.getDefaultDocTemplates(), inputs, options);
+        collectTemplates("packageTemplates", configuration.getDefaultPackageTemplates(), inputs, options);
+        collectTemplates("classTemplates", configuration.getDefaultClassTemplates(), inputs, options);
+    }
+
+    private static String[] validTemplates(String[] templates) {
+        return templates == null ? null : java.util.Arrays.stream(templates)
+                .filter(template -> template != null && !template.trim().isEmpty())
+                .toArray(String[]::new);
+    }
+
+    private void collectTemplates(String key, String[] templates, Set<File> inputs, Map<String, String> options) {
+        if (templates != null) {
+            options.put(key, Integer.toString(templates.length));
+            for (int i = 0; i < templates.length; i++) {
+                options.put(key + "." + i, templates[i]);
+                File file = new File(templates[i]);
+                if (!file.isAbsolute() && project != null && project.getBasedir() != null) {
+                    file = new File(project.getBasedir(), templates[i]);
+                }
+                if (file.isFile()) {
+                    inputs.add(file);
+                }
+            }
+        }
+    }
+
+    protected boolean performInProcessGroovyDocGeneration(GroovyDocConfiguration configuration) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException, MalformedURLException {
         setupClassWrangler(configuration.getClasspath(), includeClasspath);
         try {
-            classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
+            classWrangler.logGroovyVersion(mojoExecution != null && mojoExecution.getMojoDescriptor() != null
+                    ? mojoExecution.getMojoDescriptor().getGoal() : getClass().getSimpleName());
             logPluginClasspath();
 
             if (!groovyVersionSupportsAction()) {
                 getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support GroovyDoc. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping GroovyDoc generation.");
-                return;
+                return false;
             }
 
             GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
-            compiler.generateGroovyDoc(configuration);
+            return compiler.generateGroovyDocIfSupported(configuration);
         } finally {
             closeClassWrangler();
         }
     }
 
-    protected void performForkedGroovyDocGeneration(GroovyDocConfiguration configuration, String javaExecutable) throws InvocationTargetException {
+    protected boolean performForkedGroovyDocGeneration(GroovyDocConfiguration configuration, String javaExecutable) throws InvocationTargetException {
         try {
              // Write configuration to file
             File configFile = File.createTempFile("groovy-doc-config", ".ser");
@@ -463,9 +594,13 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
             Process process = pb.start();
             int exitCode = process.waitFor();
 
+            if (exitCode == ForkedGroovyCompiler.SKIPPED) {
+                return false;
+            }
             if (exitCode != 0) {
                 throw new InvocationTargetException(new RuntimeException("Forked GroovyDoc generation failed with exit code " + exitCode));
             }
+            return true;
         } catch (IOException | InterruptedException e) {
             throw new InvocationTargetException(e);
         }
@@ -473,13 +608,21 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
 
     protected String buildForkClasspath() {
         StringBuilder cp = new StringBuilder();
-        // Add plugin artifact
-        cp.append(pluginDescriptor.getPluginArtifact().getFile().getAbsolutePath());
+        if (pluginDescriptor != null && pluginDescriptor.getPluginArtifact() != null) {
+            cp.append(pluginDescriptor.getPluginArtifact().getFile().getAbsolutePath());
+        } else {
+            try {
+                cp.append(new File(ForkedGroovyCompiler.class.getProtectionDomain().getCodeSource().getLocation().toURI()));
+            } catch (java.net.URISyntaxException e) {
+                throw new IllegalStateException("Unable to locate the forked GroovyDoc compiler.", e);
+            }
+        }
 
-        // Add plugin dependencies
-        for (org.apache.maven.artifact.Artifact artifact : pluginDescriptor.getArtifacts()) {
-            cp.append(File.pathSeparator);
-            cp.append(artifact.getFile().getAbsolutePath());
+        List<Artifact> artifacts = pluginDescriptor != null ? pluginDescriptor.getArtifacts() : pluginArtifacts;
+        if (artifacts != null) {
+            for (Artifact artifact : artifacts) {
+                cp.append(File.pathSeparator).append(artifact.getFile().getAbsolutePath());
+            }
         }
 
         // Add maven-plugin-api jar which is 'provided' so not in getArtifacts()
@@ -565,36 +708,28 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
      * @param file            The stylesheet file to copy
      * @param outputDirectory The output directory to copy the stylesheet to
      * @param outputName      The name of the output file
+     * @return whether the stylesheet was copied
      */
-    protected void copyStylesheet(final File file, final File outputDirectory, final String outputName) {
+    protected boolean copyStylesheet(final File file, final File outputDirectory, final String outputName) {
         getLog().info("Using stylesheet from " + file.getAbsolutePath() + ".");
         try {
-            BufferedReader bufferedReader = null;
-            BufferedWriter bufferedWriter = null;
-            try {
-                if (stylesheetEncoding != null) {
-                    bufferedReader = new BufferedReader(new InputStreamReader(Files.newInputStream(file.toPath()), stylesheetEncoding));
-                } else {
-                    bufferedReader = new BufferedReader(new InputStreamReader(Files.newInputStream(file.toPath())));
-                }
-                StringBuilder css = new StringBuilder();
+            Charset encoding = stylesheetEncoding == null
+                    ? Charset.defaultCharset() : Charset.forName(stylesheetEncoding);
+            StringBuilder css = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(Files.newInputStream(file.toPath()), encoding))) {
                 String line;
-                while ((line = bufferedReader.readLine()) != null) {
+                while ((line = reader.readLine()) != null) {
                     css.append(line).append("\n");
                 }
-                File outfile = new File(outputDirectory, outputName);
-                if (stylesheetEncoding != null) {
-                    bufferedWriter = new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(outfile.toPath()), stylesheetEncoding));
-                } else {
-                    bufferedWriter = new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(outfile.toPath())));
-                }
-                bufferedWriter.write(css.toString());
-            } finally {
-                FileUtils.closeQuietly(bufferedReader);
-                FileUtils.closeQuietly(bufferedWriter);
             }
-        } catch (IOException e) {
+            try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(
+                    Files.newOutputStream(new File(outputDirectory, outputName).toPath()), encoding))) {
+                writer.write(css.toString());
+            }
+            return true;
+        } catch (IOException | IllegalArgumentException e) {
             getLog().warn("Unable to copy specified stylesheet (" + file.getAbsolutePath() + ").");
+            return false;
         }
     }
 

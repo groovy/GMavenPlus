@@ -353,14 +353,18 @@ public class GroovyCompiler {
     }
 
     public void generateGroovyDoc(GroovyDocConfiguration configuration) throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException {
+        generateGroovyDocIfSupported(configuration);
+    }
+
+    public boolean generateGroovyDocIfSupported(GroovyDocConfiguration configuration) throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException {
         if (configuration.getSourceDirectories() == null || configuration.getSourceDirectories().length == 0) {
             log.info("No source directories specified for GroovyDoc generation. Skipping.");
-            return;
+            return false;
         }
 
         if (!supportsGroovyDoc()) {
             log.error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support GroovyDoc. The minimum version of Groovy required is " + GROOVY_1_5_0 + ". Skipping GroovyDoc generation.");
-            return;
+            return false;
         }
 
         if (usesAntPathForGroovyDoc()) {
@@ -369,7 +373,7 @@ public class GroovyCompiler {
                 classWrangler.getClass("org.apache.tools.ant.types.Path");
             } catch (ClassNotFoundException e) {
                 log.warn("Groovy " + classWrangler.getGroovyVersionString() + " requires Apache Ant (org.apache.tools.ant.types.Path) on the classpath to generate GroovyDoc. Skipping GroovyDoc generation.");
-                return;
+                return false;
             }
         }
 
@@ -451,6 +455,7 @@ public class GroovyCompiler {
                 log.warn("Requested to use preLanguage, but your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support it (must be " + GROOVY_6_0_0_ALPHA1 + " or newer). Ignoring preLanguage parameter.");
             }
         }
+        return true;
     }
 
     protected List<?> setupLinks(GroovyDocConfiguration configuration) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException {
@@ -556,17 +561,24 @@ public class GroovyCompiler {
     }
 
     protected List<String> setupGroovyDocSources(final FileSet[] sourceDirectories, final FileSetManager fileSetManager) {
+        return collectGroovyDocSources(sourceDirectories, fileSetManager);
+    }
+
+    public static List<String> collectGroovyDocSources(final FileSet[] sourceDirectories, final FileSetManager fileSetManager) {
         Set<String> javaSources = new LinkedHashSet<>();
         Set<String> groovySources = new LinkedHashSet<>();
         Set<String> possibleGroovyStubs = new HashSet<>();
         for (FileSet sourceDirectory : sourceDirectories) {
             String[] sources = fileSetManager.getIncludedFiles(sourceDirectory);
             for (String source : sources) {
-                if (source.endsWith(".java") && !javaSources.contains(source)) {
+                if (source.endsWith(".java")) {
                     javaSources.add(source);
                 } else if (!groovySources.contains(source)) {
                     groovySources.add(source);
-                    possibleGroovyStubs.add(source.replaceFirst("\\." + FileUtils.getFileExtension(source), ".java"));
+                    int extension = source.lastIndexOf('.');
+                    if (extension >= 0) {
+                        possibleGroovyStubs.add(source.substring(0, extension) + ".java");
+                    }
                 }
             }
         }

@@ -80,7 +80,9 @@ public class ForkedGroovyCompiler {
                         return SKIPPED;
                     }
                 } else if (configuration instanceof GroovyDocConfiguration) {
-                    compiler.generateGroovyDoc((GroovyDocConfiguration) configuration);
+                    if (!compiler.generateGroovyDocIfSupported((GroovyDocConfiguration) configuration)) {
+                        return SKIPPED;
+                    }
                 } else {
                     throw new IllegalArgumentException("Unknown configuration type: " + configuration.getClass().getName());
                 }

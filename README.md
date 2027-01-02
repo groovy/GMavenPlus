@@ -11,6 +11,14 @@ Set `<useIncrementalCompilation>true</useIncrementalCompilation>` in the GMavenP
 
 Run without `clean` to reuse the state under `target/maven-status`. Changes to sources, compiler settings, the selected Java runtime, dependency contents or generated files trigger a full rebuild of the affected execution. Compilation also checks sibling classes so that Java compilation cannot silently replace Groovy output.
 
+## Incremental GroovyDoc ##
+
+Set `<useIncrementalGroovyDoc>true</useIncrementalGroovyDoc>` in the plugin configuration or pass `-DuseIncrementalGroovyDoc=true` to reuse documentation between builds. This is disabled by default and independent of `useIncrementalCompilation`. Run without `clean` to retain the previous output and its state under `target/maven-status`.
+
+The main and test GroovyDoc goals, their JAR goals and their Maven Site reports check sources, package and overview files, stylesheets, options, templates, classpath contents and generated files. A change regenerates the whole module's documentation. Goals writing to the same directory share the last successful generation. JAR goals still rebuild the archive and attach it when requested. Site reports still require an `index.html` landing page.
+
+Custom tools that read additional inputs outside the configured files and classpath should leave this option disabled.
+
 ## Groovydoc in Maven Site ##
 
 Configure the Groovydoc reports under `reporting` to generate API documentation and add links to Maven Site's Project Reports page:

@@ -90,6 +90,9 @@ public class GroovyDocReportMojo extends GroovyDocMojo implements MavenReport {
             super.execute();
             File landingPage = new File(groovyDocOutputDirectory, "index.html");
             if (!landingPage.isFile()) {
+                if (useIncrementalGroovyDoc) {
+                    createIncrementalBuildTracker(landingPage.getParentFile()).cleanPreviousOutputs(landingPage.getParentFile());
+                }
                 throw new MojoExecutionException("Groovydoc report did not generate " + landingPage
                         + ". Ensure Groovy supports Groovydoc generation and defaultDocTemplates includes index.html.");
             }
