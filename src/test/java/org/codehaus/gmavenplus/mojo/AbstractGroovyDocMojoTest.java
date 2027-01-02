@@ -7,6 +7,7 @@ import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugin.descriptor.MojoDescriptor;
 import org.apache.maven.project.MavenProject;
 import org.apache.maven.shared.model.fileset.FileSet;
+import org.apache.maven.toolchain.Toolchain;
 import org.apache.maven.toolchain.ToolchainManager;
 import org.codehaus.gmavenplus.model.IncludeClasspath;
 import org.junit.Before;
@@ -245,6 +246,59 @@ public class AbstractGroovyDocMojoTest {
             testMojo.doGroovyDocGeneration(roots, emptyList(), output);
         }
         verify(testMojo, times(3)).performInProcessGroovyDocGeneration(any());
+    }
+
+    @Test
+    public void failedStylesheetCopyRetainsOwnershipUntilRetry() throws Exception {
+        File source = tempFolder.newFolder("source");
+        FileSet[] roots = incrementalRoots(source);
+        File output = tempFolder.newFolder("docs");
+        File oldSource = new File(source, "Old.groovy");
+        File oldPage = new File(output, "Old.html");
+        File editedPage = new File(output, "Edited.html");
+        File unrelated = new File(output, "site.css");
+        Files.write(oldSource.toPath(), new byte[]{1});
+        Files.write(unrelated.toPath(), new byte[]{1});
+        testMojo.stylesheetFile = new File(source, "missing.css");
+        doAnswer(invocation -> {
+            if (oldSource.exists()) {
+                Files.write(oldPage.toPath(), new byte[]{1});
+                Files.write(editedPage.toPath(), new byte[]{1});
+            }
+            return true;
+        }).when(testMojo).performInProcessGroovyDocGeneration(any());
+        testMojo.doGroovyDocGeneration(roots, emptyList(), output);
+        assertTrue(oldPage.exists());
+        Files.write(editedPage.toPath(), new byte[]{2});
+        Files.delete(oldSource.toPath());
+        Files.write(testMojo.stylesheetFile.toPath(), new byte[]{65});
+        testMojo.doGroovyDocGeneration(roots, emptyList(), output);
+        assertFalse(oldPage.exists());
+        assertTrue(editedPage.exists());
+        assertTrue(unrelated.exists());
+        testMojo.doGroovyDocGeneration(roots, emptyList(), output);
+        verify(testMojo, times(2)).performInProcessGroovyDocGeneration(any());
+    }
+
+    @Test
+    public void moduleTemplatesAndMissingToolchainExecutable() throws Exception {
+        FileSet[] roots = incrementalRoots(tempFolder.newFolder("src"));
+        File output = tempFolder.newFolder("docs");
+        File module = tempFolder.newFolder("module");
+        when(project.getBasedir()).thenReturn(module);
+        Toolchain toolchain = mock(Toolchain.class);
+        when(toolchainManager.getToolchainFromBuildContext("jdk", session)).thenReturn(toolchain);
+        testMojo.defaultDocTemplates = new String[]{null, " ", "custom.html"};
+        File template = new File(module, "custom.html");
+        Files.write(template.toPath(), new byte[]{1});
+        testMojo.doGroovyDocGeneration(roots, emptyList(), output);
+        testMojo.doGroovyDocGeneration(roots, emptyList(), output);
+        verify(testMojo).performInProcessGroovyDocGeneration(argThat(config ->
+                Arrays.equals(config.getDefaultDocTemplates(), new String[]{"custom.html"})));
+        Files.write(template.toPath(), new byte[]{2});
+        testMojo.doGroovyDocGeneration(roots, emptyList(), output);
+        verify(testMojo, times(2)).performInProcessGroovyDocGeneration(any());
+        verify(testMojo, never()).performForkedGroovyDocGeneration(any(), any());
     }
 
     @Test

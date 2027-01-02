@@ -104,13 +104,21 @@ public class GroovyDocReportMojoTest {
         assertTrue(index.isFile());
 
         Files.delete(index.toPath());
-        doReturn(true).when(mojo).performInProcessGroovyDocGeneration(any());
+        File stalePage = new File(index.getParentFile(), "Stale.html");
+        File unrelated = new File(index.getParentFile(), "site.css");
+        Files.write(unrelated.toPath(), new byte[]{1});
+        doAnswer(invocation -> {
+            Files.write(stalePage.toPath(), new byte[]{2});
+            return true;
+        }).when(mojo).performInProcessGroovyDocGeneration(any());
         for (int i = 0; i < 2; i++) {
             try {
                 mojo.execute();
                 fail("Expected missing index to invalidate the report");
             } catch (MojoExecutionException e) {
                 assertTrue(e.getMessage().contains("index.html"));
+                assertFalse(stalePage.exists());
+                assertTrue(unrelated.exists());
             }
         }
         verify(mojo, times(4)).performInProcessGroovyDocGeneration(any());

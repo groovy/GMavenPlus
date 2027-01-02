@@ -390,9 +390,9 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
         configuration.setLinks(links);
 
         configuration.setAttachGroovyDocAnnotation(attachGroovyDocAnnotation);
-        configuration.setDefaultDocTemplates(defaultDocTemplates);
-        configuration.setDefaultPackageTemplates(defaultPackageTemplates);
-        configuration.setDefaultClassTemplates(defaultClassTemplates);
+        configuration.setDefaultDocTemplates(validTemplates(defaultDocTemplates));
+        configuration.setDefaultPackageTemplates(validTemplates(defaultPackageTemplates));
+        configuration.setDefaultClassTemplates(validTemplates(defaultClassTemplates));
         configuration.setGroovyDocToolClass(groovyDocToolClass);
         configuration.setOutputToolClass(outputToolClass);
         configuration.setFileOutputToolClass(fileOutputToolClass);
@@ -412,7 +412,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
 
         Toolchain toolchain = toolchainManager != null
                 ? toolchainManager.getToolchainFromBuildContext("jdk", session) : null;
-        String executable = toolchain != null ? toolchain.findTool("java") : null;
+        String executable = resolveJavaExecutable(toolchain);
         IncrementalBuildTracker tracker = createIncrementalBuildTracker(outputDirectory);
         Set<File> inputs = new HashSet<>();
         Map<String, String> options = new HashMap<>();
@@ -434,7 +434,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
         }
 
         boolean generated;
-        if (toolchain != null) {
+        if (executable != null) {
             getLog().info("Toolchain in gmavenplus-plugin: " + toolchain);
             generated = performForkedGroovyDocGeneration(configuration, executable);
         } else {
@@ -450,8 +450,12 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
                 copied &= copyStylesheet(file, outputDirectory, file.getName());
             }
         }
-        if (useIncrementalGroovyDoc && copied && outputDirectory.isDirectory()) {
-            tracker.recordRebuildSuccess(inputs, effectiveClasspath, outputDirectory, Collections.emptySet(), before, null, options);
+        if (useIncrementalGroovyDoc && outputDirectory.isDirectory()) {
+            if (copied) {
+                tracker.recordRebuildSuccess(inputs, effectiveClasspath, outputDirectory, Collections.emptySet(), before, null, options);
+            } else {
+                tracker.recordIncompleteOutputs(outputDirectory, before);
+            }
         }
     }
 
@@ -488,8 +492,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
             }
         }
         configuration.getDocProperties().forEach((key, value) -> options.put("doc." + key, value.toString()));
-        options.put("java", executable != null ? executable : System.getProperty("java.home"));
-        options.put("javaVersion", System.getProperty("java.version"));
+        addJavaOptions(options, executable);
         options.put("includeClasspath", String.valueOf(includeClasspath));
         options.put("attachGroovyDocAnnotation", Boolean.toString(attachGroovyDocAnnotation));
         options.put("languageLevel", configuration.getLanguageLevel());
@@ -521,17 +524,26 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
                 options.put("packages." + i, links.get(i).getPackages());
             }
         }
-        collectTemplates("docTemplates", defaultDocTemplates, inputs, options);
-        collectTemplates("packageTemplates", defaultPackageTemplates, inputs, options);
-        collectTemplates("classTemplates", defaultClassTemplates, inputs, options);
+        collectTemplates("docTemplates", configuration.getDefaultDocTemplates(), inputs, options);
+        collectTemplates("packageTemplates", configuration.getDefaultPackageTemplates(), inputs, options);
+        collectTemplates("classTemplates", configuration.getDefaultClassTemplates(), inputs, options);
     }
 
-    private static void collectTemplates(String key, String[] templates, Set<File> inputs, Map<String, String> options) {
+    private static String[] validTemplates(String[] templates) {
+        return templates == null ? null : java.util.Arrays.stream(templates)
+                .filter(template -> template != null && !template.trim().isEmpty())
+                .toArray(String[]::new);
+    }
+
+    private void collectTemplates(String key, String[] templates, Set<File> inputs, Map<String, String> options) {
         if (templates != null) {
             options.put(key, Integer.toString(templates.length));
             for (int i = 0; i < templates.length; i++) {
                 options.put(key + "." + i, templates[i]);
                 File file = new File(templates[i]);
+                if (!file.isAbsolute() && project != null && project.getBasedir() != null) {
+                    file = new File(project.getBasedir(), templates[i]);
+                }
                 if (file.isFile()) {
                     inputs.add(file);
                 }

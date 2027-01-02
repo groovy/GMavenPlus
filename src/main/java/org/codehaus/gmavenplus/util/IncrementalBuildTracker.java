@@ -236,6 +236,18 @@ public class IncrementalBuildTracker {
             Map<String, FileFingerprint> filesBeforeBuild,
             File configScript,
             Map<String, String> options) {
+        recordRebuild(sources, classpath, outputDirectory, ignoredClasspathDirectories, filesBeforeBuild, configScript, options, true);
+    }
+
+    public void recordIncompleteOutputs(File outputDirectory, Map<String, FileFingerprint> filesBeforeBuild) {
+        clearState();
+        recordRebuild(Collections.emptySet(), Collections.emptyList(), outputDirectory, Collections.emptySet(),
+                filesBeforeBuild, null, Collections.emptyMap(), false);
+    }
+
+    private void recordRebuild(Set<File> sources, List<?> classpath, File outputDirectory, Set<File> ignoredClasspathDirectories,
+                               Map<String, FileFingerprint> filesBeforeBuild, File configScript, Map<String, String> options,
+                               boolean completed) {
         if (statusDirectory == null || outputDirectory == null) {
             return;
         }
@@ -285,9 +297,11 @@ public class IncrementalBuildTracker {
         }
 
         try {
-            writeProperties(new File(statusDirectory, INPUT_FILES_FILENAME), inputProps);
+            if (completed) {
+                writeProperties(new File(statusDirectory, INPUT_FILES_FILENAME), inputProps);
+                writeProperties(new File(statusDirectory, SIBLING_CLASSES_FILENAME), siblingClassesProps);
+            }
             writeProperties(new File(statusDirectory, CREATED_FILES_FILENAME), createdFilesProps);
-            writeProperties(new File(statusDirectory, SIBLING_CLASSES_FILENAME), siblingClassesProps);
             writeProperties(new File(statusDirectory, METADATA_FILENAME), metadata);
         } catch (IOException e) {
             clearState();
