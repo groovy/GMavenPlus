@@ -15,6 +15,7 @@ import org.codehaus.gmavenplus.util.GroovyCompiler;
 import org.codehaus.gmavenplus.util.IncrementalBuildTracker;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.MalformedURLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -345,6 +346,21 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
             }
         }
         return effectiveClasspath;
+    }
+
+    /**
+     * Closes the current ClassWrangler (if initialized), releasing classloader resources and restoring the thread context classloader.
+     */
+    protected void closeClassWrangler() {
+        if (classWrangler != null) {
+            try {
+                classWrangler.close();
+            } catch (IOException e) {
+                getLog().warn("Unable to close classloader.", e);
+            } finally {
+                classWrangler = null;
+            }
+        }
     }
 
 }

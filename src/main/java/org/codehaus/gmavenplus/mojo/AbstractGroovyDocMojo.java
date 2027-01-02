@@ -553,17 +553,21 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
 
     protected boolean performInProcessGroovyDocGeneration(GroovyDocConfiguration configuration) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException, MalformedURLException {
         setupClassWrangler(configuration.getClasspath(), includeClasspath);
-        classWrangler.logGroovyVersion(mojoExecution != null && mojoExecution.getMojoDescriptor() != null
-                ? mojoExecution.getMojoDescriptor().getGoal() : getClass().getSimpleName());
-        logPluginClasspath();
+        try {
+            classWrangler.logGroovyVersion(mojoExecution != null && mojoExecution.getMojoDescriptor() != null
+                    ? mojoExecution.getMojoDescriptor().getGoal() : getClass().getSimpleName());
+            logPluginClasspath();
 
-        if (!groovyVersionSupportsAction()) {
-            getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support GroovyDoc. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping GroovyDoc generation.");
-            return false;
+            if (!groovyVersionSupportsAction()) {
+                getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support GroovyDoc. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping GroovyDoc generation.");
+                return false;
+            }
+
+            GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
+            return compiler.generateGroovyDocIfSupported(configuration);
+        } finally {
+            closeClassWrangler();
         }
-
-        GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
-        return compiler.generateGroovyDocIfSupported(configuration);
     }
 
     protected boolean performForkedGroovyDocGeneration(GroovyDocConfiguration configuration, String javaExecutable) throws InvocationTargetException {

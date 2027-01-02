@@ -3,7 +3,9 @@ package org.codehaus.gmavenplus.util;
 import org.apache.maven.plugin.logging.Log;
 import org.codehaus.gmavenplus.model.internal.Version;
 
+import java.io.Closeable;
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
 import java.net.URL;
@@ -21,7 +23,7 @@ import static org.codehaus.gmavenplus.util.ReflectionUtils.invokeStaticMethod;
  *
  * @author Keegan Witt
  */
-public class ClassWrangler {
+public class ClassWrangler implements Closeable {
 
     /**
      * Cached Groovy version.
@@ -39,9 +41,18 @@ public class ClassWrangler {
     private final ClassLoader classLoader;
 
     /**
+     * Thread context ClassLoader active before this ClassWrangler was created.
+     */
+    private final ClassLoader previousContextClassLoader;
+
+    /**
      * Plugin log.
      */
     private final Log log;
+
+    private boolean closed = false;
+
+    private boolean contextClassLoaderRestored = false;
 
     /**
      * Creates a new ClassWrangler using the specified parent ClassLoader, loaded with the items from the specified classpath.
@@ -53,8 +64,40 @@ public class ClassWrangler {
      */
     public ClassWrangler(final List<?> classpath, final ClassLoader parentClassLoader, final Log pluginLog) throws MalformedURLException {
         log = pluginLog;
+        previousContextClassLoader = Thread.currentThread().getContextClassLoader();
         classLoader = createNewClassLoader(classpath, parentClassLoader);
         Thread.currentThread().setContextClassLoader(classLoader);
+    }
+
+    /**
+     * Restores the thread context ClassLoader that was active before this ClassWrangler was created.
+     */
+    public void restoreContextClassLoader() {
+        if (contextClassLoaderRestored) {
+            return;
+        }
+        contextClassLoaderRestored = true;
+        Thread.currentThread().setContextClassLoader(previousContextClassLoader);
+    }
+
+    /**
+     * Closes the underlying ClassLoader (if {@link Closeable}) and restores the previous thread context ClassLoader.
+     *
+     * @throws IOException if closing the underlying ClassLoader fails
+     */
+    @Override
+    public void close() throws IOException {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        try {
+            if (classLoader instanceof Closeable) {
+                ((Closeable) classLoader).close();
+            }
+        } finally {
+            restoreContextClassLoader();
+        }
     }
 
     /**
@@ -124,7 +167,7 @@ public class ClassWrangler {
         try {
             return Version.parseFromString(getGroovyVersionString());
         } catch (Exception e) {
-            throw new RuntimeException("Unable to determine Groovy version. Is Groovy declared as a dependency?");
+            throw new RuntimeException("Unable to determine Groovy version. Is Groovy declared as a dependency?", e);
         }
     }
 
@@ -259,7 +302,7 @@ public class ClassWrangler {
 
             return groovyJar;
         } catch (ClassNotFoundException e) {
-            throw new RuntimeException("Unable to determine Groovy version. Is Groovy declared as a dependency?");
+            throw new RuntimeException("Unable to determine Groovy version. Is Groovy declared as a dependency?", e);
         }
     }
 

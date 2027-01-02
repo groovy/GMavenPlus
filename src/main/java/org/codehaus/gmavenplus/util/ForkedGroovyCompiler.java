@@ -68,23 +68,24 @@ public class ForkedGroovyCompiler {
                 finalClasspath = Collections.emptyList();
             }
 
-            ClassWrangler classWrangler = new ClassWrangler(finalClasspath, parent, log);
-            GroovyCompiler compiler = new GroovyCompiler(classWrangler, log);
+            try (ClassWrangler classWrangler = new ClassWrangler(finalClasspath, parent, log)) {
+                GroovyCompiler compiler = new GroovyCompiler(classWrangler, log);
 
-            if (configuration instanceof GroovyCompileConfiguration) {
-                if (!compiler.compileIfSupported((GroovyCompileConfiguration) configuration)) {
-                    return SKIPPED;
+                if (configuration instanceof GroovyCompileConfiguration) {
+                    if (!compiler.compileIfSupported((GroovyCompileConfiguration) configuration)) {
+                        return SKIPPED;
+                    }
+                } else if (configuration instanceof GroovyStubConfiguration) {
+                    if (!compiler.generateStubsIfSupported((GroovyStubConfiguration) configuration)) {
+                        return SKIPPED;
+                    }
+                } else if (configuration instanceof GroovyDocConfiguration) {
+                    if (!compiler.generateGroovyDocIfSupported((GroovyDocConfiguration) configuration)) {
+                        return SKIPPED;
+                    }
+                } else {
+                    throw new IllegalArgumentException("Unknown configuration type: " + configuration.getClass().getName());
                 }
-            } else if (configuration instanceof GroovyStubConfiguration) {
-                if (!compiler.generateStubsIfSupported((GroovyStubConfiguration) configuration)) {
-                    return SKIPPED;
-                }
-            } else if (configuration instanceof GroovyDocConfiguration) {
-                if (!compiler.generateGroovyDocIfSupported((GroovyDocConfiguration) configuration)) {
-                    return SKIPPED;
-                }
-            } else {
-                throw new IllegalArgumentException("Unknown configuration type: " + configuration.getClass().getName());
             }
             return 0;
         } catch (Exception e) {

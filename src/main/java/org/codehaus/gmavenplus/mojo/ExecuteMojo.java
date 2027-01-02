@@ -1,14 +1,21 @@
 package org.codehaus.gmavenplus.mojo;
 
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
+import org.apache.maven.execution.AbstractExecutionListener;
+import org.apache.maven.execution.ExecutionEvent;
+import org.apache.maven.execution.ExecutionListener;
+import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.codehaus.gmavenplus.model.internal.Version;
+import org.codehaus.gmavenplus.util.ClassWrangler;
 import org.codehaus.gmavenplus.util.FileUtils;
 
 import java.io.BufferedReader;
+import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,6 +26,8 @@ import java.lang.reflect.Method;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.codehaus.gmavenplus.util.ReflectionUtils.findConstructor;
 import static org.codehaus.gmavenplus.util.ReflectionUtils.findMethod;
@@ -128,37 +137,257 @@ public class ExecuteMojo extends AbstractToolsMojo {
             throw new MojoExecutionException("Test dependencies weren't resolved.", e);
         }
 
-        logPluginClasspath();
-        classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
-
+        Closeable shellClassLoader = null;
         try {
-            getLog().debug("Project test classpath:\n" + project.getTestClasspathElements());
-        } catch (DependencyResolutionRequiredException e) {
-            getLog().debug("Unable to log project test classpath");
+            logPluginClasspath();
+            classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
+
+            try {
+                getLog().debug("Project test classpath:\n" + project.getTestClasspathElements());
+            } catch (DependencyResolutionRequiredException e) {
+                getLog().debug("Unable to log project test classpath");
+            }
+
+            if (!groovyVersionSupportsAction()) {
+                getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support script execution. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping script execution.");
+                return;
+            }
+
+            Class<?> groovyShellClass = null;
+            Object shell = null;
+            try {
+                // get classes we need with reflection
+                groovyShellClass = classWrangler.getClass("groovy.lang.GroovyShell");
+
+                // create a GroovyShell to run scripts in
+                shell = setupShell(groovyShellClass);
+                shellClassLoader = extractGroovyShellClassLoader(groovyShellClass, shell);
+
+                // run the scripts
+                executeScripts(groovyShellClass, shell);
+            } catch (ClassNotFoundException e) {
+                throw new MojoExecutionException("Unable to get a Groovy class from classpath (" + e.getMessage() + "). Do you have Groovy as a compile dependency in your project or the plugin?", e);
+            } catch (InvocationTargetException e) {
+                throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", e);
+            } catch (InstantiationException e) {
+                throw new MojoExecutionException("Error occurred while instantiating a Groovy class from classpath.", e);
+            } catch (IllegalAccessException e) {
+                throw new MojoExecutionException("Unable to access a method on a Groovy class from classpath.", e);
+            }
+        } finally {
+            cleanupExecuteClassLoaders(shellClassLoader);
+        }
+    }
+
+    private Closeable extractGroovyShellClassLoader(final Class<?> groovyShellClass, final Object shell) {
+        if (groovyShellClass == null || shell == null) {
+            return null;
+        }
+        try {
+            Object loader = invokeMethod(findMethod(groovyShellClass, "getClassLoader"), shell);
+            return loader instanceof Closeable ? (Closeable) loader : null;
+        } catch (InvocationTargetException | IllegalAccessException e) {
+            getLog().warn("Unable to inspect GroovyShell classloader.", e);
+            return null;
+        }
+    }
+
+    private void cleanupExecuteClassLoaders(final Closeable shellClassLoader) {
+        ClassWrangler wranglerToClose = classWrangler;
+        classWrangler = null;
+        if (wranglerToClose != null) {
+            wranglerToClose.restoreContextClassLoader();
+        }
+        // Scripts may spawn background threads (e.g. test servers or UI drivers) that outlive execute;
+        // defer closing classloaders until session end when running inside a Maven session.
+        if (session != null && session.getRequest() != null) {
+            SessionCleanupExecutionListener listener = getOrAttachSessionCleanupListener();
+            if (wranglerToClose != null) {
+                listener.register(wranglerToClose);
+            }
+            if (shellClassLoader != null) {
+                listener.register(shellClassLoader);
+            }
+        } else {
+            closeQuietly(shellClassLoader);
+            closeQuietly(wranglerToClose);
+        }
+    }
+
+    private SessionCleanupExecutionListener getOrAttachSessionCleanupListener() {
+        synchronized (session) {
+            MavenExecutionRequest request = session.getRequest();
+            ExecutionListener existing = request.getExecutionListener();
+            if (existing instanceof SessionCleanupExecutionListener) {
+                return (SessionCleanupExecutionListener) existing;
+            }
+            SessionCleanupExecutionListener listener = new SessionCleanupExecutionListener(request, existing, getLog());
+            request.setExecutionListener(listener);
+            return listener;
+        }
+    }
+
+    private void closeQuietly(final Closeable closeable) {
+        if (closeable != null) {
+            try {
+                closeable.close();
+            } catch (IOException e) {
+                getLog().warn("Unable to close classloader.", e);
+            }
+        }
+    }
+
+    static final class SessionCleanupExecutionListener extends AbstractExecutionListener {
+        private final MavenExecutionRequest request;
+        private final ExecutionListener delegate;
+        private final Log log;
+        private final List<Closeable> closeables = new ArrayList<>();
+
+        SessionCleanupExecutionListener(final MavenExecutionRequest request, final ExecutionListener delegate, final Log log) {
+            this.request = request;
+            this.delegate = delegate;
+            this.log = log;
         }
 
-        if (!groovyVersionSupportsAction()) {
-            getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support script execution. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping script execution.");
-            return;
+        synchronized void register(final Closeable closeable) {
+            closeables.add(closeable);
         }
 
-        try {
-            // get classes we need with reflection
-            Class<?> groovyShellClass = classWrangler.getClass("groovy.lang.GroovyShell");
+        @Override
+        public void projectDiscoveryStarted(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.projectDiscoveryStarted(event);
+            }
+        }
 
-            // create a GroovyShell to run scripts in
-            Object shell = setupShell(groovyShellClass);
+        @Override
+        public void sessionStarted(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.sessionStarted(event);
+            }
+        }
 
-            // run the scripts
-            executeScripts(groovyShellClass, shell);
-        } catch (ClassNotFoundException e) {
-            throw new MojoExecutionException("Unable to get a Groovy class from classpath (" + e.getMessage() + "). Do you have Groovy as a compile dependency in your project or the plugin?", e);
-        } catch (InvocationTargetException e) {
-            throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", e);
-        } catch (InstantiationException e) {
-            throw new MojoExecutionException("Error occurred while instantiating a Groovy class from classpath.", e);
-        } catch (IllegalAccessException e) {
-            throw new MojoExecutionException("Unable to access a method on a Groovy class from classpath.", e);
+        @Override
+        public void sessionEnded(final ExecutionEvent event) {
+            try {
+                if (delegate != null) {
+                    delegate.sessionEnded(event);
+                }
+            } finally {
+                List<Closeable> toClose;
+                synchronized (this) {
+                    toClose = new ArrayList<>(closeables);
+                    closeables.clear();
+                }
+                for (int i = toClose.size() - 1; i >= 0; i--) {
+                    try {
+                        toClose.get(i).close();
+                    } catch (IOException e) {
+                        log.warn("Unable to close classloader.", e);
+                    }
+                }
+                if (request.getExecutionListener() == this) {
+                    request.setExecutionListener(delegate);
+                }
+            }
+        }
+
+        @Override
+        public void projectSkipped(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.projectSkipped(event);
+            }
+        }
+
+        @Override
+        public void projectStarted(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.projectStarted(event);
+            }
+        }
+
+        @Override
+        public void projectSucceeded(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.projectSucceeded(event);
+            }
+        }
+
+        @Override
+        public void projectFailed(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.projectFailed(event);
+            }
+        }
+
+        @Override
+        public void mojoSkipped(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.mojoSkipped(event);
+            }
+        }
+
+        @Override
+        public void mojoStarted(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.mojoStarted(event);
+            }
+        }
+
+        @Override
+        public void mojoSucceeded(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.mojoSucceeded(event);
+            }
+        }
+
+        @Override
+        public void mojoFailed(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.mojoFailed(event);
+            }
+        }
+
+        @Override
+        public void forkStarted(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.forkStarted(event);
+            }
+        }
+
+        @Override
+        public void forkSucceeded(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.forkSucceeded(event);
+            }
+        }
+
+        @Override
+        public void forkFailed(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.forkFailed(event);
+            }
+        }
+
+        @Override
+        public void forkedProjectStarted(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.forkedProjectStarted(event);
+            }
+        }
+
+        @Override
+        public void forkedProjectSucceeded(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.forkedProjectSucceeded(event);
+            }
+        }
+
+        @Override
+        public void forkedProjectFailed(final ExecutionEvent event) {
+            if (delegate != null) {
+                delegate.forkedProjectFailed(event);
+            }
         }
     }
 
