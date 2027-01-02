@@ -107,10 +107,11 @@ public class ConsoleMojo extends AbstractToolsMojo {
             } catch (ClassNotFoundException e) {
                 throw new MojoExecutionException("Unable to get a Groovy class from classpath (" + e.getMessage() + "). Ensure groovy-console is on your project or plugin classpath.", e);
             } catch (InvocationTargetException e) {
-                if (e.getCause() instanceof NoClassDefFoundError && "org/apache/ivy/core/report/ResolveReport".equals(e.getCause().getMessage())) {
-                    throw new MojoExecutionException("Groovy 1.7.6 and 1.7.7 have a dependency on Ivy to run the console. Either change your Groovy version or add Ivy as a project or plugin dependency.", e);
+                Throwable cause = unwrapInvocationTargetException(e);
+                if (cause instanceof NoClassDefFoundError && "org/apache/ivy/core/report/ResolveReport".equals(cause.getMessage())) {
+                    throw new MojoExecutionException("Groovy 1.7.6 and 1.7.7 have a dependency on Ivy to run the console. Either change your Groovy version or add Ivy as a project or plugin dependency.", cause);
                 } else {
-                    throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", e);
+                    throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", cause);
                 }
             } catch (IllegalAccessException e) {
                 throw new MojoExecutionException("Unable to access a method on a Groovy class from classpath.", e);

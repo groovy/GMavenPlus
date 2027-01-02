@@ -6,6 +6,7 @@ import org.apache.maven.execution.ExecutionEvent;
 import org.apache.maven.execution.ExecutionListener;
 import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
@@ -134,9 +135,10 @@ public class ExecuteMojo extends AbstractToolsMojo {
      * Executes this mojo.
      *
      * @throws MojoExecutionException If an unexpected problem occurs (causes a "BUILD ERROR" message to be displayed)
+     * @throws MojoFailureException   If a script throws a {@link MojoFailureException} (causes a "BUILD FAILURE" message to be displayed)
      */
     @Override
-    public void execute() throws MojoExecutionException {
+    public void execute() throws MojoExecutionException, MojoFailureException {
         doExecute();
     }
 
@@ -144,8 +146,9 @@ public class ExecuteMojo extends AbstractToolsMojo {
      * Does the actual execution.
      *
      * @throws MojoExecutionException If an unexpected problem occurs (causes a "BUILD ERROR" message to be displayed)
+     * @throws MojoFailureException   If a script throws a {@link MojoFailureException} (causes a "BUILD FAILURE" message to be displayed)
      */
-    protected synchronized void doExecute() throws MojoExecutionException {
+    protected synchronized void doExecute() throws MojoExecutionException, MojoFailureException {
         if (skipScriptExecution) {
             getLog().info("Skipping script execution because ${skipScriptExecution} was set to true.");
             return;
@@ -198,7 +201,14 @@ public class ExecuteMojo extends AbstractToolsMojo {
             } catch (ClassNotFoundException e) {
                 throw new MojoExecutionException("Unable to get a Groovy class from classpath (" + e.getMessage() + "). Do you have Groovy as a compile dependency in your project or the plugin?", e);
             } catch (InvocationTargetException e) {
-                throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", e);
+                Throwable cause = unwrapInvocationTargetException(e);
+                if (cause instanceof MojoExecutionException) {
+                    throw (MojoExecutionException) cause;
+                }
+                if (cause instanceof MojoFailureException) {
+                    throw (MojoFailureException) cause;
+                }
+                throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", cause);
             } catch (InstantiationException e) {
                 throw new MojoExecutionException("Error occurred while instantiating a Groovy class from classpath.", e);
             } catch (IllegalAccessException e) {

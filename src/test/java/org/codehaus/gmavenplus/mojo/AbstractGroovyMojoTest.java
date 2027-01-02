@@ -8,6 +8,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.util.Properties;
 
 import static org.junit.Assert.*;
@@ -149,6 +150,34 @@ public class AbstractGroovyMojoTest {
         doReturn(projectProperties).when(testMojo.project).getProperties();
 
         assertEquals("21", testMojo.resolveTargetBytecode(null));
+    }
+
+    @Test
+    public void testUnwrapInvocationTargetExceptionReturnsCause() {
+        RuntimeException rootCause = new RuntimeException("root cause");
+        InvocationTargetException wrapper = new InvocationTargetException(rootCause);
+        assertSame(rootCause, AbstractGroovyMojo.unwrapInvocationTargetException(wrapper));
+    }
+
+    @Test
+    public void testUnwrapNestedInvocationTargetExceptionReturnsRootCause() {
+        RuntimeException rootCause = new RuntimeException("root cause");
+        InvocationTargetException inner = new InvocationTargetException(rootCause);
+        InvocationTargetException outer = new InvocationTargetException(inner);
+        assertSame(rootCause, AbstractGroovyMojo.unwrapInvocationTargetException(outer));
+    }
+
+    @Test
+    public void testUnwrapInvocationTargetExceptionWithNullCauseReturnsSelf() {
+        InvocationTargetException wrapper = new InvocationTargetException(null);
+        assertSame(wrapper, AbstractGroovyMojo.unwrapInvocationTargetException(wrapper));
+    }
+
+    @Test
+    public void testUnwrapInvocationTargetExceptionReturnsErrorCause() {
+        NoClassDefFoundError error = new NoClassDefFoundError("missing/Class");
+        InvocationTargetException wrapper = new InvocationTargetException(error);
+        assertSame(error, AbstractGroovyMojo.unwrapInvocationTargetException(wrapper));
     }
 
     private static boolean isMojoParameter(Class<?> mojoClass, String fieldName) {

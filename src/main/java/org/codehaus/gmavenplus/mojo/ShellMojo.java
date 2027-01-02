@@ -154,16 +154,17 @@ public class ShellMojo extends AbstractToolsMojo {
                 }
                 throw new MojoExecutionException("Unable to get a Groovy class from classpath (" + e.getMessage() + "). Ensure groovy-groovysh is on your plugin classpath.", e);
             } catch (InvocationTargetException e) {
-                if (e.getCause() instanceof NoClassDefFoundError && e.getCause().getMessage() != null && e.getCause().getMessage().contains("jline")) {
+                Throwable cause = unwrapInvocationTargetException(e);
+                if (cause instanceof NoClassDefFoundError && cause.getMessage() != null && cause.getMessage().contains("jline")) {
                     if (groovyAtLeast(GROOVY_5_0_0_ALPHA1)) {
-                        throw new MojoExecutionException("Unable to get a JLine 3 class from classpath. This might be because of a JLine version mismatch. Make sure you include JLine 3.x as a runtime dependency in your project or the plugin.", e);
+                        throw new MojoExecutionException("Unable to get a JLine 3 class from classpath. This might be because of a JLine version mismatch. Make sure you include JLine 3.x as a runtime dependency in your project or the plugin.", cause);
                     } else if (groovyAtLeast(GROOVY_2_2_0_BETA1)) {
-                        throw new MojoExecutionException("Unable to get a JLine 2 class from classpath. This might be because of a JLine version mismatch. Make sure you include JLine 2.x as a runtime dependency in your project or the plugin.", e);
+                        throw new MojoExecutionException("Unable to get a JLine 2 class from classpath. This might be because of a JLine version mismatch. Make sure you include JLine 2.x as a runtime dependency in your project or the plugin.", cause);
                     } else {
-                        throw new MojoExecutionException("Unable to get a JLine 1 class from classpath. This might be because of a JLine version mismatch. Make sure you include JLine 1.x as a runtime dependency in your project or the plugin.", e);
+                        throw new MojoExecutionException("Unable to get a JLine 1 class from classpath. This might be because of a JLine version mismatch. Make sure you include JLine 1.x as a runtime dependency in your project or the plugin.", cause);
                     }
                 } else {
-                    throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", e);
+                    throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", cause);
                 }
             } catch (IllegalAccessException e) {
                 throw new MojoExecutionException("Unable to access a method on a Groovy class from classpath.", e);

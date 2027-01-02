@@ -82,11 +82,17 @@ public class GenerateTestStubsMojoTest {
         generateTestStubsMojo.execute();
     }
 
-    @Test(expected = MojoExecutionException.class)
+    @Test
     public void testInvocationTargetExceptionThrowsMojoExecutionException() throws Exception {
         doReturn(true).when(generateTestStubsMojo).groovyVersionSupportsAction();
-        doThrow(new InvocationTargetException(mock(Exception.class), INTENTIONAL_EXCEPTION_MESSAGE)).when(generateTestStubsMojo).doStubGeneration(anySet(), anyList(), any(File.class));
-        generateTestStubsMojo.execute();
+        Exception cause = new RuntimeException(INTENTIONAL_EXCEPTION_MESSAGE);
+        doThrow(new InvocationTargetException(cause, INTENTIONAL_EXCEPTION_MESSAGE)).when(generateTestStubsMojo).doStubGeneration(anySet(), anyList(), any(File.class));
+        try {
+            generateTestStubsMojo.execute();
+            org.junit.Assert.fail("Expected MojoExecutionException");
+        } catch (MojoExecutionException e) {
+            org.junit.Assert.assertSame(cause, e.getCause());
+        }
     }
 
     @Test(expected = MojoExecutionException.class)

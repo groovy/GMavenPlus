@@ -61,11 +61,17 @@ public class GroovyDocMojoTest {
         groovyDocMojo.execute();
     }
 
-    @Test(expected = MojoExecutionException.class)
+    @Test
     public void testInvocationTargetExceptionThrowsMojoExecutionException() throws Exception {
         doReturn(true).when(groovyDocMojo).groovyVersionSupportsAction();
-        doThrow(new InvocationTargetException(mock(Exception.class), INTENTIONAL_EXCEPTION_MESSAGE)).when(groovyDocMojo).doGroovyDocGeneration(any(FileSet[].class), anyList(), any(File.class));
-        groovyDocMojo.execute();
+        Exception cause = new RuntimeException(INTENTIONAL_EXCEPTION_MESSAGE);
+        doThrow(new InvocationTargetException(cause, INTENTIONAL_EXCEPTION_MESSAGE)).when(groovyDocMojo).doGroovyDocGeneration(any(FileSet[].class), anyList(), any(File.class));
+        try {
+            groovyDocMojo.execute();
+            org.junit.Assert.fail("Expected MojoExecutionException");
+        } catch (MojoExecutionException e) {
+            org.junit.Assert.assertSame(cause, e.getCause());
+        }
     }
 
     @Test(expected = MojoExecutionException.class)
