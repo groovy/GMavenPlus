@@ -27,6 +27,11 @@ public class GroovyDocTestsAggregateMojo extends GroovyDocTestsMojo {
     protected List<MavenProject> reactorProjects;
 
     @Override
+    protected boolean isAggregateGroovyDoc() {
+        return true;
+    }
+
+    @Override
     protected FileSet[] getGroovyDocFilesets() {
         return getAggregateTestFilesets(reactorProjects, testSources, testGroovyDocJavaSources);
     }

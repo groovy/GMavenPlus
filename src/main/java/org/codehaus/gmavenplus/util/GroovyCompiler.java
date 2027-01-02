@@ -9,6 +9,7 @@ import org.apache.maven.shared.model.fileset.FileSet;
 import org.apache.maven.shared.model.fileset.util.FileSetManager;
 import org.codehaus.gmavenplus.groovyworkarounds.GroovyDocTemplateInfo;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Properties;
 import org.codehaus.gmavenplus.model.internal.Version;
 
@@ -18,10 +19,12 @@ import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.security.CodeSource;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -395,7 +398,6 @@ public class GroovyCompiler {
 
         Object fileOutputTool = invokeConstructor(findConstructor(fileOutputToolClass));
         Object classpathResourceManager = invokeConstructor(findConstructor(classpathResourceManagerClass));
-        FileSetManager fileSetManager = new FileSetManager();
         List<String> sourceDirectoriesStrings = new ArrayList<>();
         for (FileSet sourceDirectory : configuration.getSourceDirectories()) {
             sourceDirectoriesStrings.add(sourceDirectory.getDirectory());
@@ -429,7 +431,10 @@ public class GroovyCompiler {
         }
 
         // prevent Java stubs from overwriting GroovyDoc
-        List<String> groovyDocSources = setupGroovyDocSources(configuration.getSourceDirectories(), fileSetManager);
+        List<String> groovyDocSources = configuration.getSelectedSources();
+        if (groovyDocSources == null) {
+            groovyDocSources = setupGroovyDocSources(configuration.getSourceDirectories(), new FileSetManager());
+        }
 
         // instantiate GroovyDocTool
         Object groovyDocTool = createGroovyDocTool(groovyDocToolClass, resourceManagerClass, configuration.getDocProperties(), classpathResourceManager, sourceDirectoriesStrings, groovyDocTemplateInfo, groovyDocLinks, configuration);
@@ -565,16 +570,77 @@ public class GroovyCompiler {
     }
 
     public static List<String> collectGroovyDocSources(final FileSet[] sourceDirectories, final FileSetManager fileSetManager) {
-        Set<String> javaSources = new LinkedHashSet<>();
-        Set<String> groovySources = new LinkedHashSet<>();
+        return new ArrayList<>(collectGroovyDocSourceFiles(sourceDirectories, fileSetManager).keySet());
+    }
+
+    public static Map<String, File> collectAggregateGroovyDocSources(FileSet[] sourceDirectories, FileSetManager fileSetManager,
+                                                                      Map<String, File> stagedSources) {
+        Map<String, File> selectedSources = new LinkedHashMap<>();
+        Map<String, Set<File>> filesByPath = collectGroovyDocSourceFiles(sourceDirectories, fileSetManager);
+        Set<String> sourcePaths = new HashSet<>(filesByPath.keySet());
+        filesByPath.forEach((path, files) -> {
+            File first = files.iterator().next();
+            selectedSources.put(path, first);
+            String filename = first.getName();
+            if (files.size() > 1 && !filename.equals("package.html")
+                    && !filename.equals("package-info.java") && !filename.equals("package-info.groovy")) {
+                selectCollidingGroovyDocSources(path, files, sourceDirectories, sourcePaths, selectedSources, stagedSources);
+            }
+        });
+        return selectedSources;
+    }
+
+    private static void selectCollidingGroovyDocSources(String path, Set<File> files, FileSet[] sourceDirectories,
+                                                         Set<String> sourcePaths, Map<String, File> selectedSources,
+                                                         Map<String, File> stagedSources) {
+        // GroovyDoc opens relative paths in the first matching root and uses the path to derive the package.
+        String directory = new File(path).getParent();
+        Set<File> distinct = new LinkedHashSet<>();
+        int index = 0;
+        for (File file : files) {
+            if (distinct.stream().anyMatch(existing -> isSameSourceFile(file, existing))) {
+                continue;
+            }
+            distinct.add(file);
+            if (distinct.size() > 1) {
+                String name = FileUtils.getNameWithoutExtension(file);
+                String extension = FileUtils.getFileExtension(file);
+                String suffix = extension.isEmpty() ? "" : "." + extension;
+                String stagedPath;
+                do {
+                    String stagedName = name + "_gmavenplus_" + ++index + suffix;
+                    stagedPath = new File(directory, stagedName).getPath();
+                } while (!sourcePaths.add(stagedPath) || groovyDocSourceExists(sourceDirectories, stagedPath));
+                selectedSources.put(stagedPath, file);
+                stagedSources.put(stagedPath, file);
+            }
+        }
+    }
+
+    private static boolean groovyDocSourceExists(FileSet[] sourceDirectories, String path) {
+        return Arrays.stream(sourceDirectories).anyMatch(root -> new File(root.getDirectory(), path).exists());
+    }
+
+    private static boolean isSameSourceFile(File first, File second) {
+        try {
+            return Files.isSameFile(first.toPath(), second.toPath());
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private static Map<String, Set<File>> collectGroovyDocSourceFiles(FileSet[] sourceDirectories, FileSetManager fileSetManager) {
+        Map<String, Set<File>> javaSources = new LinkedHashMap<>();
+        Map<String, Set<File>> groovySources = new LinkedHashMap<>();
         Set<String> possibleGroovyStubs = new HashSet<>();
         for (FileSet sourceDirectory : sourceDirectories) {
             String[] sources = fileSetManager.getIncludedFiles(sourceDirectory);
             for (String source : sources) {
+                File file = new File(sourceDirectory.getDirectory(), source);
                 if (source.endsWith(".java")) {
-                    javaSources.add(source);
-                } else if (!groovySources.contains(source)) {
-                    groovySources.add(source);
+                    javaSources.computeIfAbsent(source, key -> new LinkedHashSet<>()).add(file);
+                } else {
+                    groovySources.computeIfAbsent(source, key -> new LinkedHashSet<>()).add(file);
                     int extension = source.lastIndexOf('.');
                     if (extension >= 0) {
                         possibleGroovyStubs.add(source.substring(0, extension) + ".java");
@@ -582,12 +648,9 @@ public class GroovyCompiler {
                 }
             }
         }
-        javaSources.removeAll(possibleGroovyStubs);
-        List<String> groovyDocSources = new ArrayList<>();
-        groovyDocSources.addAll(javaSources);
-        groovyDocSources.addAll(groovySources);
-
-        return groovyDocSources;
+        javaSources.keySet().removeAll(possibleGroovyStubs);
+        javaSources.putAll(groovySources);
+        return javaSources;
     }
 
     protected void performGroovyDocGeneration(final File outputDirectory, final Class<?> groovyDocToolClass, final Class<?> outputToolClass, final Object fileOutputTool, final List<String> groovyDocSources, final Object groovyDocTool) throws InvocationTargetException, IllegalAccessException {

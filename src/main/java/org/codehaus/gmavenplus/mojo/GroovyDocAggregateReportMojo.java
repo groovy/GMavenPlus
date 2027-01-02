@@ -32,6 +32,11 @@ public class GroovyDocAggregateReportMojo extends GroovyDocReportMojo {
     protected ProjectDependenciesResolver projectDependenciesResolver;
 
     @Override
+    protected boolean isAggregateGroovyDoc() {
+        return true;
+    }
+
+    @Override
     protected FileSet[] getGroovyDocFilesets() {
         return getAggregateFilesets(reactorProjects, sources, groovyDocJavaSources);
     }

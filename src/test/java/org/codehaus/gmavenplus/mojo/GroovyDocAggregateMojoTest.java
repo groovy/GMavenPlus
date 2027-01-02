@@ -3,6 +3,7 @@ package org.codehaus.gmavenplus.mojo;
 import org.apache.maven.model.Build;
 import org.apache.maven.project.MavenProject;
 import org.apache.maven.shared.model.fileset.FileSet;
+import org.codehaus.gmavenplus.model.GroovyDocConfiguration;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -18,6 +19,7 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Properties;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
@@ -253,6 +255,79 @@ public class GroovyDocAggregateMojoTest {
 
         verifyAggregateJarArchive(jarMojo, times(1));
         verify(jarMojo, never()).doGroovyDocGeneration(any(), anyList(), any());
+    }
+
+    @Test
+    public void aggregateJarReplacesDocumentationFromAnEarlierLargerReactor() throws Exception {
+        useRealGeneration(mojo);
+        File stalePage = new File(outputDir, "BGroovy.html");
+        File unrelatedPage = new File(outputDir, "unrelated.html");
+        writeSource(outputDir, unrelatedPage.getName());
+        doAnswer(invocation -> {
+            writeSource(outputDir, "AGroovy.html");
+            writeSource(outputDir, stalePage.getName());
+            return true;
+        }).when(mojo).performInProcessGroovyDocGeneration(any());
+        mojo.execute();
+        assertTrue(stalePage.isFile());
+
+        AbstractGroovyDocMojo jarMojo = createAggregateJarMojo(Arrays.asList(rootProject, moduleA), true);
+        useRealGeneration(jarMojo);
+        doAnswer(invocation -> {
+            assertFalse(stalePage.exists());
+            writeSource(outputDir, "AGroovy.html");
+            return true;
+        }).when(jarMojo).performInProcessGroovyDocGeneration(any());
+        jarMojo.execute();
+
+        verifyAggregateJarArchive(jarMojo, times(1));
+        assertTrue(new File(outputDir, "AGroovy.html").isFile());
+        assertTrue(unrelatedPage.isFile());
+        assertFalse(stalePage.exists());
+    }
+
+    @Test
+    public void stagesCollidingSourcesAndCachesTheirOriginalContents() throws Exception {
+        File packageA = new File(moduleAGroovyDir, "example");
+        File packageB = new File(moduleBGroovyDir, "example");
+        assertTrue(packageA.mkdirs());
+        assertTrue(packageB.mkdirs());
+        writeSource(packageA, "Types.groovy");
+        File sourceB = new File(packageB, "Types.groovy");
+        Files.write(sourceB.toPath(), "package example; class TypeB {}".getBytes(StandardCharsets.UTF_8));
+
+        useRealGeneration(mojo);
+        mojo.useIncrementalGroovyDoc = true;
+        String firstPath = "example" + File.separator + "Types.groovy";
+        String stagedPath = "example" + File.separator + "Types_gmavenplus_1.groovy";
+        doAnswer(invocation -> {
+            GroovyDocConfiguration configuration = invocation.getArgument(0);
+            assertTrue(configuration.getSelectedSources().contains(firstPath));
+            assertTrue(configuration.getSelectedSources().contains(stagedPath));
+            FileSet[] roots = configuration.getSourceDirectories();
+            File copiedSource = new File(roots[roots.length - 1].getDirectory(), stagedPath);
+            assertArrayEquals(Files.readAllBytes(sourceB.toPath()), Files.readAllBytes(copiedSource.toPath()));
+            writeSource(outputDir, "index.html");
+            return true;
+        }).when(mojo).performInProcessGroovyDocGeneration(any());
+
+        mojo.execute();
+        mojo.execute();
+
+        ArgumentCaptor<GroovyDocConfiguration> configuration = ArgumentCaptor.forClass(GroovyDocConfiguration.class);
+        verify(mojo).performInProcessGroovyDocGeneration(configuration.capture());
+        FileSet[] roots = configuration.getValue().getSourceDirectories();
+        assertFalse(new File(roots[roots.length - 1].getDirectory()).exists());
+
+        Files.write(sourceB.toPath(), "package example; class TypeC {}".getBytes(StandardCharsets.UTF_8));
+        mojo.execute();
+        verify(mojo, times(2)).performInProcessGroovyDocGeneration(any());
+    }
+
+    private void useRealGeneration(AbstractGroovyDocMojo target) throws Exception {
+        rootProject.getBuild().setDirectory(new File(rootProject.getBasedir(), "target").getAbsolutePath());
+        doReturn(new Properties()).when(target).setupProperties();
+        doCallRealMethod().when(target).doGroovyDocGeneration(any(FileSet[].class), anyList(), any(File.class));
     }
 
     private void assertAggregateJarSkipped(AbstractGroovyDocMojo jarMojo) throws Exception {

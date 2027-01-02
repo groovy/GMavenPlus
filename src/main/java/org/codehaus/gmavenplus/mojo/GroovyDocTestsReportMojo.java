@@ -94,7 +94,7 @@ public class GroovyDocTestsReportMojo extends GroovyDocTestsMojo implements Mave
             super.execute();
             File landingPage = new File(testGroovyDocOutputDirectory, "index.html");
             if (!landingPage.isFile()) {
-                if (useIncrementalGroovyDoc) {
+                if (useIncrementalGroovyDoc || isAggregateGroovyDoc()) {
                     createIncrementalBuildTracker(landingPage.getParentFile()).cleanPreviousOutputs(landingPage.getParentFile());
                 }
                 throw new MojoExecutionException("Groovydoc report did not generate " + landingPage

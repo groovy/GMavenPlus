@@ -29,6 +29,11 @@ public class GroovyDocTestsAggregateJarMojo extends GroovyDocTestsJarMojo {
     protected List<MavenProject> reactorProjects;
 
     @Override
+    protected boolean isAggregateGroovyDoc() {
+        return true;
+    }
+
+    @Override
     protected FileSet[] getGroovyDocFilesets() {
         return getAggregateTestFilesets(reactorProjects, testSources, testGroovyDocJavaSources);
     }
@@ -45,7 +50,7 @@ public class GroovyDocTestsAggregateJarMojo extends GroovyDocTestsJarMojo {
 
     @Override
     public void execute() throws MojoExecutionException {
-        if (!isExecutionRoot() || (invokeGroovyDoc && !canGenerateAggregateJar(this::getGroovyDocFiles))) {
+        if (!isExecutionRoot() || (invokeGroovyDoc && !canGenerateAggregateJar(this::getGroovyDocFiles, testGroovyDocOutputDirectory))) {
             return;
         }
         super.execute();

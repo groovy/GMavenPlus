@@ -32,6 +32,11 @@ public class GroovyDocTestsAggregateReportMojo extends GroovyDocTestsReportMojo 
     protected ProjectDependenciesResolver projectDependenciesResolver;
 
     @Override
+    protected boolean isAggregateGroovyDoc() {
+        return true;
+    }
+
+    @Override
     protected FileSet[] getGroovyDocFilesets() {
         return getAggregateTestFilesets(reactorProjects, testSources, testGroovyDocJavaSources);
     }

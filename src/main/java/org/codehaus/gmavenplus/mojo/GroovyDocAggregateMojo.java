@@ -27,6 +27,11 @@ public class GroovyDocAggregateMojo extends GroovyDocMojo {
     protected List<MavenProject> reactorProjects;
 
     @Override
+    protected boolean isAggregateGroovyDoc() {
+        return true;
+    }
+
+    @Override
     protected FileSet[] getGroovyDocFilesets() {
         return getAggregateFilesets(reactorProjects, sources, groovyDocJavaSources);
     }

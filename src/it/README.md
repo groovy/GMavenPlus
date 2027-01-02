@@ -23,7 +23,7 @@ Each directory is one user-visible Maven workflow. Keep fixtures flat so they ca
 | `shell-default` | Launch Groovy Shell over stdin | Interactive shell invocation and Maven-context injection | Shell script proof output |
 | `groovydoc-main-and-jar` | Generate main GroovyDoc and JAR (Groovy, Java, and extra source roots) | Attached documentation artifact and Java source-root discovery | Recompile Groovy twice with incremental compilation off, reuse HTML, and check JAR entries for Groovy and Java roots |
 | `groovydoc-test-and-test-jar` | Generate test GroovyDoc and JAR | Test documentation lifecycle | Generated test documentation |
-| `groovydoc-aggregate-and-jar` | Generate aggregated main and test GroovyDoc and JARs across a reactor | Multi-module root aggregation and attached JARs | Root HTML and JAR entries, no child output, and no stale JARs on a subsequent non-recursive build |
+| `groovydoc-aggregate-and-jar` | Generate aggregated main and test GroovyDoc and JARs across a reactor | Multi-module root aggregation and attached JARs | Distinct classes from identical relative paths, stale page cleanup after narrowing the reactor, preservation of user files, and no JARs without sources |
 | `groovydoc-report-direct` | Invoke GroovyDoc report goals directly | Direct report goal invocation | Generated main/test report output |
 | `groovydoc-report-site` | Generate GroovyDoc Maven Site reports | Automatic discovery of ordinary and aggregate reports | Distinct Site links, generated HTML, and cache hits for all four reports on a second Site build |
 | `groovydoc-report-missing-index` | Fail when custom templates omit `index.html` | Report landing-page validation | Expected Maven failure message |

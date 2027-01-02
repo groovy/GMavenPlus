@@ -37,6 +37,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -389,19 +390,36 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
      * @throws IllegalAccessException    when a method needed for GroovyDoc generation cannot be accessed
      * @throws InvocationTargetException when a reflection invocation needed for GroovyDoc generation cannot be completed
      * @throws MalformedURLException     when a classpath element provides a malformed URL
+     * @throws MojoExecutionException    when a colliding aggregate source cannot be staged
      */
-    protected synchronized void doGroovyDocGeneration(final FileSet[] sourceDirectories, final List<?> classpath, final File outputDirectory) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException, MalformedURLException {
+    protected synchronized void doGroovyDocGeneration(final FileSet[] sourceDirectories, final List<?> classpath, final File outputDirectory) throws ClassNotFoundException, InvocationTargetException, IllegalAccessException, InstantiationException, MalformedURLException, MojoExecutionException {
         if (skipGroovyDoc) {
             getLog().info("Skipping generation of GroovyDoc because ${skipGroovydoc} was set to true.");
             return;
         }
 
+        boolean aggregate = isAggregateGroovyDoc();
+        IncrementalBuildTracker tracker = createIncrementalBuildTracker(outputDirectory);
         if (sourceDirectories == null || sourceDirectories.length == 0) {
+            if (aggregate) {
+                tracker.cleanPreviousOutputs(outputDirectory);
+            }
             getLog().info("No source directories specified for GroovyDoc generation. Skipping.");
             return;
         }
 
         GroovyDocConfiguration configuration = new GroovyDocConfiguration(sourceDirectories, classpath, outputDirectory);
+        Map<String, File> stagedSources = new HashMap<>();
+        Map<String, File> selectedSources = aggregate
+                ? GroovyCompiler.collectAggregateGroovyDocSources(sourceDirectories, new FileSetManager(), stagedSources) : null;
+        if (selectedSources != null) {
+            if (selectedSources.isEmpty()) {
+                tracker.cleanPreviousOutputs(outputDirectory);
+                getLog().info("No matching sources for aggregated GroovyDoc. Skipping generation.");
+                return;
+            }
+            configuration.setSelectedSources(new ArrayList<>(selectedSources.keySet()));
+        }
         configuration.setIncludeClasspath(includeClasspath);
         configuration.setDocProperties(setupProperties());
         configuration.setLinks(links);
@@ -430,13 +448,12 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
         Toolchain toolchain = toolchainManager != null
                 ? toolchainManager.getToolchainFromBuildContext("jdk", session) : null;
         String executable = resolveJavaExecutable(toolchain);
-        IncrementalBuildTracker tracker = createIncrementalBuildTracker(outputDirectory);
         Set<File> inputs = new HashSet<>();
         Map<String, String> options = new HashMap<>();
         List<?> effectiveClasspath = Collections.emptyList();
         Map<String, IncrementalBuildTracker.FileFingerprint> before = null;
         if (useIncrementalGroovyDoc) {
-            collectInputs(configuration, executable, inputs, options);
+            collectInputs(configuration, executable, selectedSources, inputs, options);
             effectiveClasspath = getEffectiveIncrementalClasspath(classpath, includeClasspath);
             String cause = tracker.detectRebuildCause(inputs, effectiveClasspath, outputDirectory,
                     Collections.emptySet(), false, null, options);
@@ -445,35 +462,79 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
                 return;
             }
             getLog().debug("Regenerating GroovyDoc due to " + cause + ".");
+        }
+        if (useIncrementalGroovyDoc || aggregate) {
             before = tracker.prepareForRebuild(outputDirectory);
         } else {
             tracker.clearState();
         }
 
-        boolean generated;
-        if (executable != null) {
-            getLog().info("Toolchain in gmavenplus-plugin: " + toolchain);
-            generated = performForkedGroovyDocGeneration(configuration, executable);
-        } else {
-            getLog().info("Performing in-process GroovyDoc generation");
-            generated = performInProcessGroovyDocGeneration(configuration);
-        }
-        if (!generated) {
-            return;
-        }
-        boolean copied = stylesheetFile == null || copyStylesheet(stylesheetFile, outputDirectory, "stylesheet.css");
-        if (addStylesheet != null) {
-            for (File file : addStylesheet) {
-                copied &= copyStylesheet(file, outputDirectory, file.getName());
+        boolean generated = false;
+        boolean stylesheetsReady = false;
+        Path stagedRoot = null;
+        try {
+            if (!stagedSources.isEmpty()) {
+                try {
+                    stagedRoot = Files.createTempDirectory("gmavenplus-groovydoc-");
+                    stageGroovyDocSources(configuration, stagedSources, stagedRoot);
+                } catch (IOException e) {
+                    throw new MojoExecutionException("Unable to stage colliding sources for aggregated GroovyDoc.", e);
+                }
             }
-        }
-        if (useIncrementalGroovyDoc && outputDirectory.isDirectory()) {
-            if (copied) {
-                tracker.recordRebuildSuccess(inputs, effectiveClasspath, outputDirectory, Collections.emptySet(), before, null, options);
+            if (executable != null) {
+                getLog().info("Toolchain in gmavenplus-plugin: " + toolchain);
+                generated = performForkedGroovyDocGeneration(configuration, executable);
             } else {
-                tracker.recordIncompleteOutputs(outputDirectory, before);
+                getLog().info("Performing in-process GroovyDoc generation");
+                generated = performInProcessGroovyDocGeneration(configuration);
+            }
+            if (generated) {
+                boolean copied = stylesheetFile == null || copyStylesheet(stylesheetFile, outputDirectory, "stylesheet.css");
+                if (addStylesheet != null) {
+                    for (File file : addStylesheet) {
+                        copied &= copyStylesheet(file, outputDirectory, file.getName());
+                    }
+                }
+                stylesheetsReady = copied;
+            }
+        } finally {
+            if (stagedRoot != null) {
+                try {
+                    org.codehaus.plexus.util.FileUtils.deleteDirectory(stagedRoot.toFile());
+                } catch (IOException e) {
+                    getLog().warn("Unable to delete staged GroovyDoc sources in " + stagedRoot + ".", e);
+                }
+            }
+            if ((useIncrementalGroovyDoc || aggregate) && outputDirectory.isDirectory()) {
+                if (useIncrementalGroovyDoc && stylesheetsReady) {
+                    tracker.recordRebuildSuccess(inputs, effectiveClasspath, outputDirectory, Collections.emptySet(), before, null, options);
+                } else if (aggregate || generated) {
+                    tracker.recordIncompleteOutputs(outputDirectory, before);
+                }
             }
         }
+    }
+
+    protected boolean isAggregateGroovyDoc() {
+        return false;
+    }
+
+    private void stageGroovyDocSources(GroovyDocConfiguration configuration, Map<String, File> stagedSources,
+                                       Path stagedRoot) throws IOException {
+        for (Map.Entry<String, File> source : stagedSources.entrySet()) {
+            Path destination = stagedRoot.resolve(source.getKey()).normalize();
+            if (!destination.startsWith(stagedRoot) || destination.equals(stagedRoot)) {
+                throw new IOException("Invalid staged GroovyDoc source path " + source.getKey() + ".");
+            }
+            Files.createDirectories(destination.getParent());
+            Files.copy(source.getValue().toPath(), destination);
+        }
+        FileSet[] roots = configuration.getSourceDirectories();
+        FileSet[] extendedRoots = Arrays.copyOf(roots, roots.length + 1);
+        FileSet stagedFiles = new FileSet();
+        stagedFiles.setDirectory(stagedRoot.toString());
+        extendedRoots[roots.length] = stagedFiles;
+        configuration.setSourceDirectories(extendedRoots);
     }
 
     @Override
@@ -481,21 +542,27 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
         return createIncrementalBuildTracker(outputDirectory, "groovydoc", "shared", true);
     }
 
-    private void collectInputs(GroovyDocConfiguration configuration, String executable,
+    private void collectInputs(GroovyDocConfiguration configuration, String executable, Map<String, File> selectedSources,
                                Set<File> inputs, Map<String, String> options) {
         FileSetManager manager = new FileSetManager();
         FileSet[] roots = configuration.getSourceDirectories();
-        List<String> sources = GroovyCompiler.collectGroovyDocSources(roots, manager);
+        List<String> sources = selectedSources != null ? configuration.getSelectedSources()
+                : GroovyCompiler.collectGroovyDocSources(roots, manager);
         for (String source : sources) {
             options.put("source." + source, "included");
+        }
+        if (selectedSources != null) {
+            inputs.addAll(selectedSources.values());
         }
         for (int i = 0; i < roots.length; i++) {
             String directory = roots[i].getDirectory();
             options.put("root." + i, directory);
-            for (String source : sources) {
-                File file = new File(directory, source);
-                if (file.isFile()) {
-                    inputs.add(file);
+            if (selectedSources == null) {
+                for (String source : sources) {
+                    File file = new File(directory, source);
+                    if (file.isFile()) {
+                        inputs.add(file);
+                    }
                 }
             }
             FileSet docs = new FileSet();
@@ -868,12 +935,13 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
         return new ArrayList<>(classpath);
     }
 
-    protected boolean canGenerateAggregateJar(final Supplier<SortedSet<File>> sources) {
+    protected boolean canGenerateAggregateJar(final Supplier<SortedSet<File>> sources, final File outputDirectory) {
         if (skipGroovyDoc) {
             getLog().info("Skipping aggregated GroovyDoc JAR because ${skipGroovydoc} was set to true.");
             return false;
         }
         if (sources.get().isEmpty()) {
+            createIncrementalBuildTracker(outputDirectory).cleanPreviousOutputs(outputDirectory);
             getLog().info("No matching sources for aggregated GroovyDoc. Skipping JAR creation.");
             return false;
         }

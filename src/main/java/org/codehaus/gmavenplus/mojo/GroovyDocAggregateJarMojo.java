@@ -29,6 +29,11 @@ public class GroovyDocAggregateJarMojo extends GroovyDocJarMojo {
     protected List<MavenProject> reactorProjects;
 
     @Override
+    protected boolean isAggregateGroovyDoc() {
+        return true;
+    }
+
+    @Override
     protected FileSet[] getGroovyDocFilesets() {
         return getAggregateFilesets(reactorProjects, sources, groovyDocJavaSources);
     }
@@ -45,7 +50,7 @@ public class GroovyDocAggregateJarMojo extends GroovyDocJarMojo {
 
     @Override
     public void execute() throws MojoExecutionException {
-        if (!isExecutionRoot() || (invokeGroovyDoc && !canGenerateAggregateJar(this::getGroovyDocFiles))) {
+        if (!isExecutionRoot() || (invokeGroovyDoc && !canGenerateAggregateJar(this::getGroovyDocFiles, groovyDocOutputDirectory))) {
             return;
         }
         super.execute();
