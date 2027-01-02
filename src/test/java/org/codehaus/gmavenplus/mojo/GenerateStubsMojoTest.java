@@ -136,7 +136,7 @@ public class GenerateStubsMojoTest {
         properties.setProperty("maven.compiler.release", "17");
         properties.setProperty("maven.compiler.target", "11");
         doReturn(properties).when(generateStubsMojo.project).getProperties();
-        doNothing().when(generateStubsMojo).performInProcessStubGeneration(any(GroovyStubConfiguration.class), anyList());
+        doReturn(true).when(generateStubsMojo).performInProcessStubGeneration(any(GroovyStubConfiguration.class), anyList());
 
         generateStubsMojo.doStubGeneration(sources, Collections.emptyList(), mock(File.class));
 

@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
@@ -350,12 +351,12 @@ public class IncrementalBuildTracker {
         }
         Set<Path> excludedPaths = new HashSet<>();
         if (outputDirectory != null) {
-            excludedPaths.add(outputDirectory.toPath().toAbsolutePath().normalize());
+            excludedPaths.add(Paths.get(normalizePath(outputDirectory)));
         }
         if (ignoredClasspathDirectories != null) {
             for (File ignored : ignoredClasspathDirectories) {
                 if (ignored != null) {
-                    excludedPaths.add(ignored.toPath().toAbsolutePath().normalize());
+                    excludedPaths.add(Paths.get(normalizePath(ignored)));
                 }
             }
         }
@@ -365,7 +366,7 @@ public class IncrementalBuildTracker {
                 continue;
             }
             File classpathFile = element instanceof File ? (File) element : new File(element.toString());
-            Path normalizedPath = classpathFile.toPath().toAbsolutePath().normalize();
+            Path normalizedPath = Paths.get(normalizePath(classpathFile));
             if (excludedPaths.contains(normalizedPath)) {
                 continue;
             }
@@ -373,12 +374,20 @@ public class IncrementalBuildTracker {
             if (classpathFile.isDirectory()) {
                 updateDigestForClasspathDirectory(digest, normalizedPath);
             } else if (classpathFile.isFile()) {
-                updateDigest(digest, "FILE:" + computeFileFingerprintString(classpathFile) + "\n");
+                updateDigest(digest, "FILE:" + classpathFingerprint(normalizedPath) + "\n");
             } else {
                 updateDigest(digest, "MISSING\n");
             }
         }
         return toHex(digest.digest());
+    }
+
+    private static String classpathFingerprint(Path path) {
+        try {
+            return formatSizeAndCrc32(path);
+        } catch (IOException e) {
+            return "ERROR:" + System.nanoTime();
+        }
     }
 
     private void updateDigestForClasspathDirectory(MessageDigest digest, final Path directory) {
@@ -390,9 +399,10 @@ public class IncrementalBuildTracker {
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                     if (attrs.isRegularFile()) {
                         String fileName = file.getFileName().toString();
-                        if (includeResources || isClassFile(fileName) || isArchiveFile(fileName)) {
-                            String relative = directory.relativize(file).toString().replace('\\', '/');
-                            entries.put(relative, computeFileFingerprintString(file.toFile()));
+                        String relative = directory.relativize(file).toString().replace('\\', '/');
+                        if (includeResources || isClassFile(fileName) || isArchiveFile(fileName)
+                                || relative.startsWith("META-INF/services/") || relative.startsWith("META-INF/groovy/")) {
+                            entries.put(relative, classpathFingerprint(file));
                         }
                     }
                     return FileVisitResult.CONTINUE;

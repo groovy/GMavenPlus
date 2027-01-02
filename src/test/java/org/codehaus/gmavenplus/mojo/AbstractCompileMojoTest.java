@@ -6,6 +6,8 @@ import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugin.descriptor.MojoDescriptor;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.toolchain.Toolchain;
+import org.apache.maven.toolchain.ToolchainManager;
 import org.codehaus.gmavenplus.model.GroovyCompileConfiguration;
 import org.codehaus.gmavenplus.model.IncludeClasspath;
 import org.codehaus.gmavenplus.model.internal.Version;
@@ -178,13 +180,36 @@ public class AbstractCompileMojoTest {
         return mojo;
     }
 
+    @Test
+    public void skippedCompilationIsRetriedWhenToolchainHasNoJava() throws Exception {
+        File output = tempFolder.newFolder("out");
+        File source = tempFolder.newFile("Example.groovy");
+        CountingCompileMojo mojo = createConfiguredCompileMojo(tempFolder.newFolder("target"));
+        mojo.useIncrementalCompilation = true;
+        mojo.toolchainManager = mock(ToolchainManager.class);
+        Toolchain toolchain = mock(Toolchain.class);
+        doReturn(toolchain).when(mojo.toolchainManager).getToolchainFromBuildContext("jdk", mojo.session);
+        mojo.supported = false;
+        mojo.doCompile(Collections.singleton(source), Collections.emptyList(), output);
+        mojo.supported = true;
+        mojo.doCompile(Collections.singleton(source), Collections.emptyList(), output);
+        mojo.doCompile(Collections.singleton(source), Collections.emptyList(), output);
+        assertEquals(2, mojo.compileCount);
+        assertEquals(System.getProperty("java.home"), mojo.buildCompileOptions("8", null).get("javaHome"));
+        assertEquals(System.getProperty("java.version"), mojo.buildCompileOptions("8", null).get("javaVersion"));
+    }
+
     protected static class CountingCompileMojo extends TestMojo {
+        boolean supported = true;
         int compileCount = 0;
         String[] simulatedOutputs = new String[0];
 
         @Override
-        protected void performInProcessCompilation(GroovyCompileConfiguration configuration, List<?> classpath) {
+        protected boolean performInProcessCompilation(GroovyCompileConfiguration configuration, List<?> classpath) {
             compileCount++;
+            if (!supported) {
+                return false;
+            }
             for (String output : simulatedOutputs) {
                 File out = new File(configuration.getCompileOutputDirectory(), output);
                 out.getParentFile().mkdirs();
@@ -194,6 +219,7 @@ public class AbstractCompileMojoTest {
                     throw new RuntimeException(e);
                 }
             }
+            return true;
         }
     }
 

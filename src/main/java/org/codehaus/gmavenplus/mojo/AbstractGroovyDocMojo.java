@@ -578,7 +578,7 @@ public abstract class AbstractGroovyDocMojo extends AbstractGroovySourcesMojo {
             Process process = pb.start();
             int exitCode = process.waitFor();
 
-            if (exitCode == ForkedGroovyCompiler.GROOVYDOC_SKIPPED) {
+            if (exitCode == ForkedGroovyCompiler.SKIPPED) {
                 return false;
             }
             if (exitCode != 0) {

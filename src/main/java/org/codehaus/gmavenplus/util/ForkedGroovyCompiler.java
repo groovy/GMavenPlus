@@ -19,7 +19,7 @@ import java.util.List;
  */
 public class ForkedGroovyCompiler {
 
-    public static final int GROOVYDOC_SKIPPED = 2;
+    public static final int SKIPPED = 2;
 
     public static void main(String[] args) {
         int exitCode = run(args);
@@ -72,12 +72,16 @@ public class ForkedGroovyCompiler {
             GroovyCompiler compiler = new GroovyCompiler(classWrangler, log);
 
             if (configuration instanceof GroovyCompileConfiguration) {
-                compiler.compile((GroovyCompileConfiguration) configuration);
+                if (!compiler.compileIfSupported((GroovyCompileConfiguration) configuration)) {
+                    return SKIPPED;
+                }
             } else if (configuration instanceof GroovyStubConfiguration) {
-                compiler.generateStubs((GroovyStubConfiguration) configuration);
+                if (!compiler.generateStubsIfSupported((GroovyStubConfiguration) configuration)) {
+                    return SKIPPED;
+                }
             } else if (configuration instanceof GroovyDocConfiguration) {
                 if (!compiler.generateGroovyDocIfSupported((GroovyDocConfiguration) configuration)) {
-                    return GROOVYDOC_SKIPPED;
+                    return SKIPPED;
                 }
             } else {
                 throw new IllegalArgumentException("Unknown configuration type: " + configuration.getClass().getName());
