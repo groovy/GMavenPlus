@@ -65,56 +65,60 @@ public class ConsoleMojo extends AbstractToolsMojo {
             throw new MojoExecutionException("Test dependencies weren't resolved.", e);
         }
 
-        logPluginClasspath();
-        classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
-
         try {
-            getLog().debug("Project test classpath:\n" + project.getTestClasspathElements());
-        } catch (DependencyResolutionRequiredException e) {
-            getLog().debug("Unable to log project test classpath");
-        }
+            logPluginClasspath();
+            classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
 
-        if (!groovyVersionSupportsAction()) {
-            getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support running a console. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping console startup.");
-            return;
-        }
-
-        try {
-            // get classes we need with reflection
-            Class<?> consoleClass;
             try {
-                consoleClass = classWrangler.getClass("groovy.console.ui.Console");
+                getLog().debug("Project test classpath:\n" + project.getTestClasspathElements());
+            } catch (DependencyResolutionRequiredException e) {
+                getLog().debug("Unable to log project test classpath");
+            }
+
+            if (!groovyVersionSupportsAction()) {
+                getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support running a console. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping console startup.");
+                return;
+            }
+
+            try {
+                // get classes we need with reflection
+                Class<?> consoleClass;
+                try {
+                    consoleClass = classWrangler.getClass("groovy.console.ui.Console");
+                } catch (ClassNotFoundException e) {
+                    consoleClass = classWrangler.getClass("groovy.ui.Console");
+                }
+                Class<?> bindingClass = classWrangler.getClass("groovy.lang.Binding");
+
+                // create console to run
+                Object console = setupConsole(consoleClass, bindingClass);
+
+                // run the console
+                invokeMethod(findMethod(consoleClass, "run"), console);
+
+                // AntBuilder must be created after Console.run() redirects System.out/System.err.
+                bindAntBuilder(consoleClass, bindingClass, console);
+
+                // open script file
+                loadScript(consoleClass, console);
+
+                // wait for console to be closed
+                waitForConsoleClose();
             } catch (ClassNotFoundException e) {
-                consoleClass = classWrangler.getClass("groovy.ui.Console");
+                throw new MojoExecutionException("Unable to get a Groovy class from classpath (" + e.getMessage() + "). Ensure groovy-console is on your project or plugin classpath.", e);
+            } catch (InvocationTargetException e) {
+                if (e.getCause() instanceof NoClassDefFoundError && "org/apache/ivy/core/report/ResolveReport".equals(e.getCause().getMessage())) {
+                    throw new MojoExecutionException("Groovy 1.7.6 and 1.7.7 have a dependency on Ivy to run the console. Either change your Groovy version or add Ivy as a project or plugin dependency.", e);
+                } else {
+                    throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", e);
+                }
+            } catch (IllegalAccessException e) {
+                throw new MojoExecutionException("Unable to access a method on a Groovy class from classpath.", e);
+            } catch (InstantiationException e) {
+                throw new MojoExecutionException("Error occurred while instantiating a Groovy class from classpath.", e);
             }
-            Class<?> bindingClass = classWrangler.getClass("groovy.lang.Binding");
-
-            // create console to run
-            Object console = setupConsole(consoleClass, bindingClass);
-
-            // run the console
-            invokeMethod(findMethod(consoleClass, "run"), console);
-
-            // TODO: for some reason instantiating AntBuilder before calling run() causes its stdout and stderr streams to not be captured by the Console
-            bindAntBuilder(consoleClass, bindingClass, console);
-
-            // open script file
-            loadScript(consoleClass, console);
-
-            // wait for console to be closed
-            waitForConsoleClose();
-        } catch (ClassNotFoundException e) {
-            throw new MojoExecutionException("Unable to get a Groovy class from classpath (" + e.getMessage() + "). Ensure groovy-console is on your project or plugin classpath.", e);
-        } catch (InvocationTargetException e) {
-            if (e.getCause() instanceof NoClassDefFoundError && "org/apache/ivy/core/report/ResolveReport".equals(e.getCause().getMessage())) {
-                throw new MojoExecutionException("Groovy 1.7.6 and 1.7.7 have a dependency on Ivy to run the console. Either change your Groovy version or add Ivy as a project or plugin dependency.", e);
-            } else {
-                throw new MojoExecutionException("Error occurred while calling a method on a Groovy class from classpath.", e);
-            }
-        } catch (IllegalAccessException e) {
-            throw new MojoExecutionException("Unable to access a method on a Groovy class from classpath.", e);
-        } catch (InstantiationException e) {
-            throw new MojoExecutionException("Error occurred while instantiating a Groovy class from classpath.", e);
+        } finally {
+            closeClassWrangler();
         }
     }
 
@@ -167,6 +171,15 @@ public class ConsoleMojo extends AbstractToolsMojo {
     }
 
     /**
+     * Defers AntBuilder initialization until {@link #bindAntBuilder(Class, Class, Object)} runs after the console starts.
+     */
+    @Override
+    protected void initializeAnt() {
+        // Intentionally empty: AntBuilder must be created in bindAntBuilder() after Console.run()
+        // redirects System.out/System.err, otherwise Ant output is not captured by the console.
+    }
+
+    /**
      * Binds a new AntBuilder to the project properties.
      *
      * @param consoleClass the groovy.ui.Console class to use
@@ -177,16 +190,15 @@ public class ConsoleMojo extends AbstractToolsMojo {
      * @throws InvocationTargetException when a reflection invocation needed for binding an AntBuilder object cannot be completed
      */
     protected void bindAntBuilder(Class<?> consoleClass, Class<?> bindingClass, Object console) throws ClassNotFoundException, IllegalAccessException, InvocationTargetException {
-        if (properties.containsKey("ant")) {
-            Class<?> groovyShellClass = classWrangler.getClass("groovy.lang.GroovyShell");
-            Object shell = getField(findField(consoleClass, "shell", groovyShellClass), console);
-            Object binding = invokeMethod(findMethod(groovyShellClass, "getContext"), shell);
+        if (!properties.containsKey("ant")) {
             Object antBuilder = createAntBuilder();
             if (antBuilder != null) {
+                properties.put("ant", antBuilder);
                 if (bindPropertiesToSeparateVariables) {
+                    Class<?> groovyShellClass = classWrangler.getClass("groovy.lang.GroovyShell");
+                    Object shell = getField(findField(consoleClass, "shell", groovyShellClass), console);
+                    Object binding = invokeMethod(findMethod(groovyShellClass, "getContext"), shell);
                     invokeMethod(findMethod(bindingClass, "setVariable", String.class, Object.class), binding, "ant", antBuilder);
-                } else {
-                    properties.put("ant", antBuilder);
                 }
             }
         }

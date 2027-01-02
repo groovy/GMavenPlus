@@ -120,7 +120,7 @@ public class CompileMojoTest {
         properties.setProperty("maven.compiler.release", "17");
         properties.setProperty("maven.compiler.target", "11");
         doReturn(properties).when(compileMojo.project).getProperties();
-        doNothing().when(compileMojo).performInProcessCompilation(any(GroovyCompileConfiguration.class), anyList());
+        doReturn(true).when(compileMojo).performInProcessCompilation(any(GroovyCompileConfiguration.class), anyList());
 
         compileMojo.doCompile(sources, Collections.emptyList(), mock(File.class));
 

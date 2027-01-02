@@ -519,7 +519,7 @@ public class GroovyCompilerTest {
             fs.setDirectory(tempFolder.getRoot().getAbsolutePath());
             GroovyDocConfiguration config = new GroovyDocConfiguration(new FileSet[]{fs}, Collections.emptyList(), tempFolder.newFolder("out-" + version));
 
-            compiler.generateGroovyDoc(config);
+            org.junit.Assert.assertFalse(compiler.generateGroovyDocIfSupported(config));
 
             verify(log).warn(contains("requires Apache Ant"));
             verify(classWrangler, never()).getClass("org.codehaus.groovy.tools.groovydoc.GroovyDocTool");
@@ -571,7 +571,9 @@ public class GroovyCompilerTest {
                 tempFolder.newFolder("compileOut")
         );
 
-        compiler.compile(config);
+        assertFalse(compiler.compileIfSupported(config));
+        assertFalse(compiler.generateStubsIfSupported(new GroovyStubConfiguration(
+                Collections.singleton(src), Collections.emptyList(), tempFolder.newFolder("stubOut"))));
 
         verify(log).error(contains("doesn't support compilation"));
         verify(classWrangler, never()).getClass("org.codehaus.groovy.control.CompilerConfiguration");
@@ -588,7 +590,7 @@ public class GroovyCompilerTest {
                 tempFolder.newFolder("unsupportedDocOut")
         );
 
-        compiler.generateGroovyDoc(config);
+        org.junit.Assert.assertFalse(compiler.generateGroovyDocIfSupported(config));
 
         verify(log).error(contains("doesn't support GroovyDoc"));
         verify(classWrangler, never()).getClass("org.codehaus.groovy.tools.groovydoc.GroovyDocTool");
@@ -644,7 +646,7 @@ public class GroovyCompilerTest {
             GroovyStubConfiguration config = new GroovyStubConfiguration(stubSources, Collections.emptyList(), outDir);
             config.setTargetBytecode("1.5");
 
-            compiler.generateStubs(config);
+            assertTrue(compiler.generateStubsIfSupported(config));
 
             assertTrue(outDir.isDirectory());
             assertEquals(Integer.valueOf(FakePhases.CONVERSION), FakeLegacyStubEnv.compiledThroughPhase);

@@ -30,9 +30,11 @@ jobs:
         groovy-version:
           - 2.5.23
           - 3.0.25
-          - 4.0.31
-          - 5.0.6
+          - 4.0.34
+          - 5.0.8
+          - 5.1.5
           - 6.0.2
+          - 7.0.0-alpha-1
     env:
       MVN_GROOVY_GROUP_ID: ${{format('{0}{1}', '-DgroovyVersion=', matrix.groovy-version)}}
       MVN_GROOVY_VERSION: ${{(startsWith(matrix.groovy-version, '2') || startsWith(matrix.groovy-version, '3')) && '-DgroovyGroupId=org.codehaus.groovy' || '-DgroovyGroupId=org.apache.groovy'}}

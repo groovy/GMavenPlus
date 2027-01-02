@@ -128,12 +128,7 @@ public abstract class AbstractToolsMojo extends AbstractGroovyMojo {
         if (projectHelper != null && !properties.containsKey("projectHelper")) {
             properties.put("projectHelper", projectHelper);
         }
-        if (!properties.containsKey("ant")) {
-            Object antBuilder = createAntBuilder();
-            if (antBuilder != null) {
-                properties.put("ant", antBuilder);
-            }
-        }
+        initializeAnt();
         try {
             classWrangler.getClass("org.apache.tools.ant.Project");
         } catch (ClassNotFoundException | NoClassDefFoundError e) {
@@ -162,6 +157,18 @@ public abstract class AbstractToolsMojo extends AbstractGroovyMojo {
                         properties.put(key, session.getUserProperties().get(key));
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Initializes the 'ant' property if not already present.
+     */
+    protected void initializeAnt() {
+        if (!properties.containsKey("ant")) {
+            Object antBuilder = createAntBuilder();
+            if (antBuilder != null) {
+                properties.put("ant", antBuilder);
             }
         }
     }

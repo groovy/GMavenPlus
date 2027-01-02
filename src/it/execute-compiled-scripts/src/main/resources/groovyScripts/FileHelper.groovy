@@ -1,3 +1,3 @@
 def describeProject() {
-    return "project:${project.artifactId}"
+    return project.artifactId
 }

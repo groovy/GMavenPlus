@@ -59,6 +59,12 @@
         <artifactId>gmavenplus-plugin</artifactId>
         <executions>
           <execution>
+            <id>compile-groovy</id>
+            <goals>
+              <goal>compile</goal>
+            </goals>
+          </execution>
+          <execution>
             <phase>generate-test-sources</phase>
             <goals>
               <goal>groovydoc-jar</goal>

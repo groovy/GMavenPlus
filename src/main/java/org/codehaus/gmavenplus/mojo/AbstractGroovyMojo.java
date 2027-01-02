@@ -6,15 +6,20 @@ import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.toolchain.Toolchain;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.codehaus.gmavenplus.model.IncludeClasspath;
 import org.codehaus.gmavenplus.model.internal.Version;
 import org.codehaus.gmavenplus.util.ClassWrangler;
 import org.codehaus.gmavenplus.util.GroovyCompiler;
+import org.codehaus.gmavenplus.util.IncrementalBuildTracker;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.MalformedURLException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 import static java.util.Collections.emptyList;
@@ -108,7 +113,7 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
      * Logs the plugin classpath.
      */
     protected void logPluginClasspath() {
-        if (getLog().isDebugEnabled()) {
+        if (pluginArtifacts != null && getLog().isDebugEnabled()) {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < pluginArtifacts.size(); i++) {
                 sb.append(pluginArtifacts.get(i).getFile());
@@ -276,6 +281,85 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
         } else {
             getLog().info("Using plugin classloader, includes GMavenPlus classpath, but not project classpath.");
             classWrangler = new ClassWrangler(emptyList(), getClass().getClassLoader(), getLog());
+        }
+    }
+
+    protected String resolveJavaExecutable(Toolchain toolchain) {
+        if (toolchain == null) {
+            return null;
+        }
+        String executable = toolchain.findTool("java");
+        if (isBlank(executable)) {
+            getLog().warn("Unable to find 'java' executable for toolchain. Falling back to in-process execution.");
+            return null;
+        }
+        return executable;
+    }
+
+    protected void addJavaOptions(Map<String, String> options, String executable) {
+        if (executable == null) {
+            options.put("javaHome", System.getProperty("java.home"));
+            options.put("javaVersion", System.getProperty("java.version"));
+        } else {
+            options.put("toolchainJava", executable);
+        }
+    }
+
+    protected IncrementalBuildTracker createIncrementalBuildTracker(File outputDirectory) {
+        String goal = mojoExecution != null && mojoExecution.getMojoDescriptor() != null
+                ? mojoExecution.getMojoDescriptor().getGoal()
+                : getClass().getSimpleName();
+        String executionId = mojoExecution != null && mojoExecution.getExecutionId() != null
+                ? mojoExecution.getExecutionId()
+                : "default";
+        return createIncrementalBuildTracker(outputDirectory, goal, executionId, false);
+    }
+
+    protected IncrementalBuildTracker createIncrementalBuildTracker(File outputDirectory, String goal, String executionId,
+                                                                     boolean includeResources) {
+        File buildDirectory = project != null && project.getBuild() != null && project.getBuild().getDirectory() != null
+                ? new File(project.getBuild().getDirectory())
+                : null;
+        String pluginArtifactId = pluginDescriptor != null && pluginDescriptor.getArtifactId() != null
+                ? pluginDescriptor.getArtifactId()
+                : (mojoExecution != null && mojoExecution.getMojoDescriptor() != null && mojoExecution.getMojoDescriptor().getPluginDescriptor() != null
+                ? mojoExecution.getMojoDescriptor().getPluginDescriptor().getArtifactId()
+                : "gmavenplus-plugin");
+        return new IncrementalBuildTracker(buildDirectory, pluginArtifactId, goal, executionId, outputDirectory, getLog(), includeResources);
+    }
+
+    protected List<?> getEffectiveIncrementalClasspath(List<?> projectClasspath, IncludeClasspath includeClasspath) {
+        List<Object> effectiveClasspath = new ArrayList<>();
+        if (!IncludeClasspath.PLUGIN_ONLY.equals(includeClasspath) && projectClasspath != null) {
+            effectiveClasspath.addAll(projectClasspath);
+        }
+        if (IncludeClasspath.PLUGIN_ONLY.equals(includeClasspath) || IncludeClasspath.PROJECT_AND_PLUGIN.equals(includeClasspath)) {
+            List<Artifact> resolvedPluginArtifacts = pluginArtifacts != null
+                    ? pluginArtifacts
+                    : (pluginDescriptor != null ? pluginDescriptor.getArtifacts() : null);
+            if (resolvedPluginArtifacts != null) {
+                for (Artifact artifact : resolvedPluginArtifacts) {
+                    if (artifact != null && artifact.getFile() != null) {
+                        effectiveClasspath.add(artifact.getFile());
+                    }
+                }
+            }
+        }
+        return effectiveClasspath;
+    }
+
+    /**
+     * Closes the current ClassWrangler (if initialized), releasing classloader resources and restoring the thread context classloader.
+     */
+    protected void closeClassWrangler() {
+        if (classWrangler != null) {
+            try {
+                classWrangler.close();
+            } catch (IOException e) {
+                getLog().warn("Unable to close classloader.", e);
+            } finally {
+                classWrangler = null;
+            }
         }
     }
 

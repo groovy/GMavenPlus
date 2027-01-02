@@ -14,7 +14,7 @@ import java.util.Locale;
 /**
  * Generates a Maven Site report for the main sources.
  *
- * @since 5.1.1
+ * @since 6.0.0
  */
 @Mojo(name = "groovydoc-report", requiresDependencyResolution = ResolutionScope.RUNTIME, threadSafe = true)
 public class GroovyDocReportMojo extends GroovyDocMojo implements MavenReport {
@@ -90,6 +90,9 @@ public class GroovyDocReportMojo extends GroovyDocMojo implements MavenReport {
             super.execute();
             File landingPage = new File(groovyDocOutputDirectory, "index.html");
             if (!landingPage.isFile()) {
+                if (useIncrementalGroovyDoc) {
+                    createIncrementalBuildTracker(landingPage.getParentFile()).cleanPreviousOutputs(landingPage.getParentFile());
+                }
                 throw new MojoExecutionException("Groovydoc report did not generate " + landingPage
                         + ". Ensure Groovy supports Groovydoc generation and defaultDocTemplates includes index.html.");
             }

@@ -37,11 +37,21 @@
           </execution>
         </executions>
         <configuration>
+          <properties>
+            <property>
+              <name>helperPrefix</name>
+              <value>project</value>
+            </property>
+          </properties>
           <compiledScripts>
-            <fileHelper>${project.basedir}/src/main/resources/groovyScripts/FileHelper.groovy</fileHelper>
+            <fileHelper>src/main/resources/groovyScripts/FileHelper.groovy</fileHelper>
             <urlHelper>file:///${project.basedir}/src/main/resources/groovyScripts/UrlHelper.groovy</urlHelper>
             <inlineHelper><![CDATA[
-              def combine(a, b) { "${a}+${b}" }
+              def combine(a, b) {
+                  assert session.projects.contains(project)
+                  log.info('Compiled helper has access to the Maven session and log')
+                  "${helperPrefix}:${a}+${b}"
+              }
             ]]></inlineHelper>
           </compiledScripts>
           <scripts>

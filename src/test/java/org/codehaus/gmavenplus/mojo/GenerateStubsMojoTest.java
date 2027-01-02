@@ -57,6 +57,22 @@ public class GenerateStubsMojoTest {
         doNothing().when(generateStubsMojo).doStubGeneration(anySet(), anyList(), any(File.class));
         generateStubsMojo.execute();
         verify(generateStubsMojo, times(1)).doStubGeneration(anySet(), anyList(), any(File.class));
+        verify(generateStubsMojo, times(1)).logGeneratedStubs(any(File.class));
+        verify(generateStubsMojo, times(1)).resetStubModifiedDates(anySet());
+    }
+
+    @Test
+    public void testSkipsLoggingAndResettingStubDatesWhenUpToDate() throws Exception {
+        doReturn(true).when(generateStubsMojo).groovyVersionSupportsAction();
+        doAnswer(invocation -> {
+            generateStubsMojo.stubsGenerated = false;
+            return null;
+        }).when(generateStubsMojo).doStubGeneration(anySet(), anyList(), any(File.class));
+        generateStubsMojo.execute();
+        verify(generateStubsMojo, times(1)).doStubGeneration(anySet(), anyList(), any(File.class));
+        verify(generateStubsMojo, never()).logGeneratedStubs(any(File.class));
+        verify(generateStubsMojo, never()).resetStubModifiedDates(anySet());
+        verify(generateStubsMojo.project, times(1)).addCompileSourceRoot(any());
     }
 
     @Test(expected = MojoExecutionException.class)
@@ -120,7 +136,7 @@ public class GenerateStubsMojoTest {
         properties.setProperty("maven.compiler.release", "17");
         properties.setProperty("maven.compiler.target", "11");
         doReturn(properties).when(generateStubsMojo.project).getProperties();
-        doNothing().when(generateStubsMojo).performInProcessStubGeneration(any(GroovyStubConfiguration.class), anyList());
+        doReturn(true).when(generateStubsMojo).performInProcessStubGeneration(any(GroovyStubConfiguration.class), anyList());
 
         generateStubsMojo.doStubGeneration(sources, Collections.emptyList(), mock(File.class));
 
