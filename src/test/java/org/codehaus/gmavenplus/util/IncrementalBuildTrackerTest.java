@@ -73,11 +73,19 @@ public class IncrementalBuildTrackerTest {
     @Test
     public void testDetectsDependencyContentChangesWithPreservedTimestamp() throws Exception {
         File classes = tempFolder.newFolder("dependency");
-        for (File dependency : Arrays.asList(tempFolder.newFile("lib.jar"), new File(classes, "Other.class"))) {
+        File services = new File(classes, "META-INF/services");
+        File groovy = new File(classes, "META-INF/groovy");
+        assertTrue(services.mkdirs());
+        assertTrue(groovy.mkdirs());
+        for (File dependency : Arrays.asList(tempFolder.newFile("lib.jar"), new File(classes, "Other.class"),
+                new File(services, "org.codehaus.groovy.transform.ASTTransformation"),
+                new File(groovy, "org.codehaus.groovy.runtime.ExtensionModule"))) {
             Files.write(dependency.toPath(), new byte[]{1});
             long modified = dependency.lastModified();
             List<File> classpath = Collections.singletonList(dependency.getName().endsWith(".jar") ? dependency : classes);
             String digest = tracker.computeClasspathDigest(classpath, outputDirectory, Collections.emptySet());
+            assertTrue(dependency.setLastModified(100000L));
+            assertEquals(digest, tracker.computeClasspathDigest(classpath, outputDirectory, Collections.emptySet()));
             Files.write(dependency.toPath(), new byte[]{2});
             assertTrue(dependency.setLastModified(modified));
             assertFalse(digest.equals(tracker.computeClasspathDigest(classpath, outputDirectory, Collections.emptySet())));
@@ -441,6 +449,12 @@ public class IncrementalBuildTrackerTest {
         } catch (UnsupportedOperationException | java.io.IOException e) {
             return;
         }
+        String empty = tracker.computeClasspathDigest(Collections.emptyList(), outputDirectory, Collections.emptySet());
+        assertEquals(empty, tracker.computeClasspathDigest(Collections.singletonList(symlinkParent),
+                existingParent, Collections.emptySet()));
+        assertEquals(empty, tracker.computeClasspathDigest(Collections.singletonList(existingParent),
+                outputDirectory, Collections.singleton(symlinkParent)));
+
         File symlinkedOutputBeforeCreate = new File(symlinkParent, "nested-classes");
         File realNestedOutputAfterCreate = new File(existingParent, "nested-classes");
         IncrementalBuildTracker symlinkBeforeTracker = new IncrementalBuildTracker(

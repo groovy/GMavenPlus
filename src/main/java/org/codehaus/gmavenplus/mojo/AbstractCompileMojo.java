@@ -230,7 +230,8 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
 
         String resolvedTargetBytecode = resolveTargetBytecode(targetBytecode);
         Toolchain toolchain = toolchainManager != null ? toolchainManager.getToolchainFromBuildContext("jdk", session) : null;
-        Map<String, String> compileOptions = buildCompileOptions(resolvedTargetBytecode, toolchain);
+        String executable = resolveJavaExecutable(toolchain);
+        Map<String, String> compileOptions = buildCompileOptions(resolvedTargetBytecode, executable);
         List<?> effectiveClasspath = getEffectiveIncrementalClasspath(classpath, includeClasspath);
         Map<String, IncrementalBuildTracker.FileFingerprint> filesBeforeBuild = Collections.emptyMap();
         if (tracker != null) {
@@ -265,14 +266,18 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
         configuration.setSourceEncoding(sourceEncoding);
         configuration.setTargetBytecode(resolvedTargetBytecode);
 
-        if (toolchain != null) {
+        boolean generated;
+        if (executable != null) {
             getLog().info("Toolchain in gmavenplus-plugin: " + toolchain);
-            performForkedCompilation(configuration, toolchain.findTool("java"));
+            generated = performForkedCompilation(configuration, executable);
         } else {
             getLog().info("Performing in-process compilation");
-            performInProcessCompilation(configuration, classpath);
+            generated = performInProcessCompilation(configuration, classpath);
         }
 
+        if (!generated) {
+            return;
+        }
         if (tracker != null) {
             tracker.recordRebuildSuccess(
                     sources,
@@ -285,7 +290,7 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
         }
     }
 
-    protected Map<String, String> buildCompileOptions(String resolvedTargetBytecode, Toolchain toolchain) {
+    protected Map<String, String> buildCompileOptions(String resolvedTargetBytecode, String executable) {
         Map<String, String> options = new LinkedHashMap<>();
         options.put("sourceEncoding", String.valueOf(sourceEncoding));
         options.put("targetBytecode", String.valueOf(resolvedTargetBytecode));
@@ -299,35 +304,25 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
         options.put("parameters", Boolean.toString(parameters));
         options.put("previewFeatures", Boolean.toString(previewFeatures));
         options.put("includeClasspath", String.valueOf(includeClasspath));
-        options.put("toolchainJava", toolchain != null ? String.valueOf(toolchain.findTool("java")) : "");
+        addJavaOptions(options, executable);
         return options;
     }
 
-    protected void performInProcessCompilation(GroovyCompileConfiguration configuration, List<?> classpath) throws MalformedURLException, ClassNotFoundException, InvocationTargetException, InstantiationException, IllegalAccessException {
+    protected boolean performInProcessCompilation(GroovyCompileConfiguration configuration, List<?> classpath) throws MalformedURLException, ClassNotFoundException, InvocationTargetException, InstantiationException, IllegalAccessException {
         setupClassWrangler(classpath, includeClasspath);
         logPluginClasspath();
         classWrangler.logGroovyVersion(mojoExecution.getMojoDescriptor().getGoal());
 
         if (!groovyVersionSupportsAction()) {
             getLog().error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support compilation. The minimum version of Groovy required is " + minGroovyVersion + ". Skipping compiling.");
-            return;
+            return false;
         }
 
         GroovyCompiler compiler = new GroovyCompiler(classWrangler, getLog());
-        compiler.compile(configuration);
+        return compiler.compileIfSupported(configuration);
     }
 
-    protected void performForkedCompilation(GroovyCompileConfiguration configuration, String javaExecutable) {
-        if (javaExecutable == null) {
-            getLog().warn("Unable to find 'java' executable for toolchain. Falling back to in-process compilation.");
-            try {
-                performInProcessCompilation(configuration, configuration.getClasspath());
-            } catch (Exception e) {
-                throw new RuntimeException("Compilation failed", e);
-            }
-            return;
-        }
-
+    protected boolean performForkedCompilation(GroovyCompileConfiguration configuration, String javaExecutable) {
         try {
             File configFile = File.createTempFile("gmavenplus-compile-config", ".ser");
             configFile.deleteOnExit();
@@ -349,9 +344,13 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
             pb.inheritIO();
             Process process = pb.start();
             int exitCode = process.waitFor();
+            if (exitCode == ForkedGroovyCompiler.SKIPPED) {
+                return false;
+            }
             if (exitCode != 0) {
                 throw new RuntimeException("Groovy compilation failed with exit code " + exitCode);
             }
+            return true;
         } catch (IOException | InterruptedException e) {
             throw new RuntimeException("Unable to fork compilation", e);
         }

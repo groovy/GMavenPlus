@@ -6,6 +6,7 @@ import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.toolchain.Toolchain;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.codehaus.gmavenplus.model.IncludeClasspath;
 import org.codehaus.gmavenplus.model.internal.Version;
@@ -17,6 +18,7 @@ import java.io.File;
 import java.net.MalformedURLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 import static java.util.Collections.emptyList;
@@ -278,6 +280,27 @@ public abstract class AbstractGroovyMojo extends AbstractMojo {
         } else {
             getLog().info("Using plugin classloader, includes GMavenPlus classpath, but not project classpath.");
             classWrangler = new ClassWrangler(emptyList(), getClass().getClassLoader(), getLog());
+        }
+    }
+
+    protected String resolveJavaExecutable(Toolchain toolchain) {
+        if (toolchain == null) {
+            return null;
+        }
+        String executable = toolchain.findTool("java");
+        if (isBlank(executable)) {
+            getLog().warn("Unable to find 'java' executable for toolchain. Falling back to in-process execution.");
+            return null;
+        }
+        return executable;
+    }
+
+    protected void addJavaOptions(Map<String, String> options, String executable) {
+        if (executable == null) {
+            options.put("javaHome", System.getProperty("java.home"));
+            options.put("javaVersion", System.getProperty("java.version"));
+        } else {
+            options.put("toolchainJava", executable);
         }
     }
 

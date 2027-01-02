@@ -303,14 +303,18 @@ public class GroovyCompiler {
     }
 
     public void compile(GroovyCompileConfiguration configuration) throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException {
+        compileIfSupported(configuration);
+    }
+
+    public boolean compileIfSupported(GroovyCompileConfiguration configuration) throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException {
         if (configuration.getSources() == null || configuration.getSources().isEmpty()) {
             log.info("No sources specified for compilation. Skipping.");
-            return;
+            return false;
         }
 
         if (!supportsCompilation()) {
             log.error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support compilation. The minimum version of Groovy required is " + GROOVY_1_5_0 + ". Skipping compiling.");
-            return;
+            return false;
         }
 
         String targetBytecode = resolveEffectiveTargetBytecode(configuration.getTargetBytecode());
@@ -337,6 +341,7 @@ public class GroovyCompiler {
         // log compiled classes
         List<?> classes = (List<?>) invokeMethod(findMethod(compilationUnitClass, "getClasses"), compilationUnit);
         log.info("Compiled " + classes.size() + " file" + (classes.size() != 1 ? "s" : "") + ".");
+        return true;
     }
 
     public void generateGroovyDoc(GroovyDocConfiguration configuration) throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException {
@@ -589,15 +594,19 @@ public class GroovyCompiler {
     }
 
     public void generateStubs(GroovyStubConfiguration configuration) throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException {
+        generateStubsIfSupported(configuration);
+    }
+
+    public boolean generateStubsIfSupported(GroovyStubConfiguration configuration) throws ClassNotFoundException, InstantiationException, IllegalAccessException, InvocationTargetException {
 
         if (configuration.getStubSources() == null || configuration.getStubSources().isEmpty()) {
             log.info("No sources specified for stub generation. Skipping.");
-            return;
+            return false;
         }
 
         if (!supportsStubGeneration()) {
             log.error("Your Groovy version (" + classWrangler.getGroovyVersionString() + ") doesn't support stub generation. The minimum version of Groovy required is " + GROOVY_1_5_0 + ". Skipping stub generation.");
-            return;
+            return false;
         }
 
         String targetBytecode = resolveEffectiveTargetBytecode(configuration.getTargetBytecode());
@@ -607,7 +616,7 @@ public class GroovyCompiler {
 
         if (needsLegacyStubGeneration()) {
             generateLegacyStubs(configuration);
-            return;
+            return true;
         }
 
         // get classes we need with reflection
@@ -625,6 +634,7 @@ public class GroovyCompiler {
 
         // generate the stubs
         invokeMethod(findMethod(javaStubCompilationUnitClass, "compile"), javaStubCompilationUnit);
+        return true;
     }
 
     // Replicates GROOVY-4711 for Groovy versions whose JavaStubCompilationUnit predates that fix.

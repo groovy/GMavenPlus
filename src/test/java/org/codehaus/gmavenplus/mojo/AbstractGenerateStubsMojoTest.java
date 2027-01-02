@@ -7,6 +7,8 @@ import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugin.descriptor.MojoDescriptor;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.toolchain.Toolchain;
+import org.apache.maven.toolchain.ToolchainManager;
 import org.apache.maven.shared.model.fileset.FileSet;
 import org.codehaus.gmavenplus.model.GroovyStubConfiguration;
 import org.codehaus.gmavenplus.model.IncludeClasspath;
@@ -190,13 +192,41 @@ public class AbstractGenerateStubsMojoTest {
         assertEquals(3, mojo.stubCount);
     }
 
+    @Test
+    public void skippedStubGenerationIsRetriedWhenToolchainHasNoJava() throws Exception {
+        File output = tempFolder.newFolder("out");
+        File source = tempFolder.newFile("Example.groovy");
+        CountingStubMojo mojo = new CountingStubMojo();
+        Build build = new Build();
+        build.setDirectory(tempFolder.newFolder("target").getPath());
+        doReturn(build).when(project).getBuild();
+        mojo.project = project;
+        mojo.useIncrementalCompilation = true;
+        mojo.toolchainManager = mock(ToolchainManager.class);
+        Toolchain toolchain = mock(Toolchain.class);
+        doReturn(toolchain).when(mojo.toolchainManager).getToolchainFromBuildContext("jdk", mojo.session);
+        mojo.supported = false;
+        mojo.doStubGeneration(Collections.singleton(source), Collections.emptyList(), output);
+        assertFalse(mojo.stubsGenerated);
+        mojo.supported = true;
+        mojo.doStubGeneration(Collections.singleton(source), Collections.emptyList(), output);
+        mojo.doStubGeneration(Collections.singleton(source), Collections.emptyList(), output);
+        assertEquals(2, mojo.stubCount);
+        assertEquals(System.getProperty("java.home"), mojo.buildStubOptions("8", null).get("javaHome"));
+        assertEquals(System.getProperty("java.version"), mojo.buildStubOptions("8", null).get("javaVersion"));
+    }
+
     protected static class CountingStubMojo extends TestMojo {
+        boolean supported = true;
         int stubCount = 0;
         String[] simulatedStubs = new String[0];
 
         @Override
-        protected void performInProcessStubGeneration(GroovyStubConfiguration configuration, List<?> classpath) {
+        protected boolean performInProcessStubGeneration(GroovyStubConfiguration configuration, List<?> classpath) {
             stubCount++;
+            if (!supported) {
+                return false;
+            }
             for (String stub : simulatedStubs) {
                 File out = new File(configuration.getOutputDirectory(), stub);
                 out.getParentFile().mkdirs();
@@ -206,6 +236,7 @@ public class AbstractGenerateStubsMojoTest {
                     throw new RuntimeException(e);
                 }
             }
+            return true;
         }
     }
 
