@@ -44,6 +44,7 @@
             </property>
           </properties>
           <compiledScripts>
+            <helper>src/main/resources/groovyScripts/PlainScript.groovy</helper>
             <fileHelper>src/main/resources/groovyScripts/FileHelper.groovy</fileHelper>
             <urlHelper>file:///${project.basedir}/src/main/resources/groovyScripts/UrlHelper.groovy</urlHelper>
             <inlineHelper><![CDATA[
@@ -60,6 +61,8 @@
               if (!targetDir.exists()) {
                   targetDir.mkdirs()
               }
+              assert !new File(targetDir, 'compiledScriptBody.txt').exists()
+              helper.run()
               new File(targetDir, 'compiledScripts.txt').text = inlineHelper.combine(fileHelper.describeProject(), urlHelper.label())
             ]]></script>
           </scripts>

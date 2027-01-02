@@ -19,4 +19,13 @@ public class TheTest {
         }
     }
 
+    @Test
+    public void testPlainScriptBody() throws Exception {
+        File output = new File("target/compiledScriptBody.txt");
+        Assert.assertTrue(output.isFile());
+        try (BufferedReader reader = new BufferedReader(new FileReader(output))) {
+            Assert.assertEquals("project:gmavenplus-plugin-it-execute-compiled-scripts:script-body", reader.readLine());
+        }
+    }
+
 }
