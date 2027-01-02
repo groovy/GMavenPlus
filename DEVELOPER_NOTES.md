@@ -7,9 +7,9 @@ Use `./mvnw` on Unix (including macOS) or `./mvnw.cmd` on Windows for routine de
 |---|---|
 | Run unit tests | `<mvnw> test` |
 | Run one unit-test class | `<mvnw> -Dtest=ClassNameTest test` |
-| Run the full test suite | `<mvnw> -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dgpg.skip=true clean install invoker:install invoker:run` |
-| Run integration tests only | `<mvnw> -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dgpg.skip=true clean install invoker:install invoker:run` |
-| Run selected integration projects | `<mvnw> -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dgpg.skip=true -Dinvoker.test=compile-default,compile-config-script clean install invoker:install invoker:run` |
+| Run the full test suite | `<mvnw> -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dgpg.skip=true clean verify` |
+| Run integration tests only | `<mvnw> -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dgpg.skip=true clean verify` |
+| Run selected integration projects | `<mvnw> -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dgpg.skip=true -Dinvoker.test=compile-default,compile-config-script clean verify` |
 | Install without tests or Invoker projects | `<mvnw> -Dmaven.test.skip=true -Dinvoker.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dgpg.skip=true clean install` |
 
 ## Forked Integration Tests
