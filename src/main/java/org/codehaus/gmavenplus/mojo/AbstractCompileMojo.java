@@ -105,12 +105,6 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
     protected boolean debug;
 
     /**
-     * Whether Groovy compiler should be set to verbose.
-     */
-    @Parameter(defaultValue = "false")
-    protected boolean verbose;
-
-    /**
      * Groovy compiler warning level. Should be one of:
      * <dl>
      *   <dt>0</dt>
@@ -255,7 +249,6 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
         configuration.setIncludeClasspath(includeClasspath);
         configuration.setSkipBytecodeCheck(skipBytecodeCheck);
         configuration.setDebug(debug);
-        configuration.setVerbose(verbose);
         configuration.setWarningLevel(warningLevel);
         configuration.setTolerance(tolerance);
         configuration.setInvokeDynamic(invokeDynamic);
@@ -296,7 +289,6 @@ public abstract class AbstractCompileMojo extends AbstractGroovySourcesMojo {
         options.put("targetBytecode", String.valueOf(resolvedTargetBytecode));
         options.put("skipBytecodeCheck", Boolean.toString(skipBytecodeCheck));
         options.put("debug", Boolean.toString(debug));
-        options.put("verbose", Boolean.toString(verbose));
         options.put("warningLevel", Integer.toString(warningLevel));
         options.put("tolerance", Integer.toString(tolerance));
         options.put("invokeDynamic", Boolean.toString(invokeDynamic));
